@@ -1,0 +1,103 @@
+// Plugin strumento: avvolge ris::Motore per VST3 e AU.
+//
+// Lo stato salvato nel Set di Live è il documento JSON di sessione (FORMATO.md),
+// con l'analisi incorporata: lo stesso che legge la CLI di render.
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "risintesi/motore.h"
+#include "risintesi/sessione.h"
+
+#include <atomic>
+#include <string>
+#include <vector>
+
+class ProcessoreRisintesi : public juce::AudioProcessor {
+public:
+    // Ordine dei bus di uscita: 0 principale, poi le uscite separate.
+    enum Bus { BUS_PRINCIPALE = 0, BUS_TONALE, BUS_RUMORE, BUS_PEDALE, BUS_ORIGINALE, N_BUS };
+
+    ProcessoreRisintesi();
+    ~ProcessoreRisintesi() override;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& layout) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Risintesi"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    bool supportsMPE() const override { return true; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& dest) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    // --- Thread di controllo (editor, test) ---
+
+    // Carica un file dall'estensione: .sdif analisi, .wav sorgente,
+    // .ascl/.scl/.kbm accordatura, .json sessione. Restituisce un messaggio in italiano.
+    std::string caricaFile(const juce::File& file);
+    std::string caricaAnalisi(const juce::File& file);
+    std::string caricaSorgente(const juce::File& file);
+    std::string caricaAccordatura(const juce::File& file);
+    std::string caricaSessione(const juce::File& file);
+    std::string esportaSessione(const juce::File& file);
+    void togliAccordatura();
+
+    // Cartella del progetto su questa macchina: radice per i percorsi relativi
+    // e per la ricerca delle dipendenze. Si ricorda fra un Set e l'altro.
+    void impostaCartellaProgetto(const juce::File& cartella, bool ricorda = true);
+    juce::File cartellaProgetto() const;
+
+    void salvaVariante(int indice);
+    bool richiamaVariante(int indice);
+    bool haVariante(int indice) const;
+
+    // Copia della sessione con i parametri attuali.
+    ris::Sessione sessioneCorrente() const;
+    ris::RapportoDipendenze rapporto() const;
+    std::string ultimoMessaggio() const;
+    // Aumenta quando cambiano analisi, sorgente, accordatura o dipendenze.
+    int versione() const { return versione_.load(); }
+
+    const ris::Motore& motore() const { return motore_; }
+    juce::AudioProcessorValueTreeState& stato() { return parametri_; }
+    juce::RangedAudioParameter* parametro(int indice) const { return ranged_[static_cast<std::size_t>(indice)]; }
+
+private:
+    static BusesProperties proprietaBus();
+    void ricaricaModello();
+    void applicaValori(const ris::ValoriParametri& valori);
+    ris::ValoriParametri valoriAttuali() const;
+    std::vector<std::string> radici() const;
+    void imposta(std::string messaggio);
+
+    juce::AudioProcessorValueTreeState parametri_;
+    std::vector<std::atomic<float>*> grezzi_;
+    std::vector<juce::RangedAudioParameter*> ranged_;
+    ris::Motore motore_;
+    std::vector<ris::EventoMidi> eventi_;
+
+    mutable juce::CriticalSection blocco_;
+    ris::Sessione sessione_;
+    ris::RapportoDipendenze rapporto_;
+    std::string messaggio_;
+    juce::File cartellaProgetto_;
+    std::atomic<int> versione_{0};
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProcessoreRisintesi)
+};

@@ -1,0 +1,461 @@
+#include "Processore.h"
+
+#include "Editor.h"
+
+#include "risintesi/analisi.h"
+#include "risintesi/percorsi.h"
+
+using namespace ris;
+
+namespace {
+
+struct GruppoParametri {
+    const char* id;
+    const char* nome;
+    int da, a; // estremi inclusi, nell'ordine di ris::P
+};
+
+// L'ordine dei parametri per l'host è quello di ris::P: i gruppi lo seguono.
+const GruppoParametri GRUPPI[] = {
+    {"lettura", "Lettura", P_MODO_TESTINA, P_RIALLINEA},
+    {"gruppi", "Gruppi di parziali", P_DIVISIONE_1_HZ, P_G3_PULSA},
+    {"spettro", "Spettro", P_DENSITA, P_PROFILO},
+    {"intonazione", "Intonazione", P_RIFERIMENTO_HZ, P_PEDALE_ST},
+    {"inviluppo", "Inviluppo", P_ATTACCO_MS, P_VELOCITY},
+    {"pulsazione", "Pulsazione", P_PULSAZIONE, P_IMP_ACCENTO},
+    {"spazio", "Spazio e uscite", P_LARGHEZZA, P_ORIGINALE_DB},
+    {"modulazione", "Modulazione", P_LFO1_FORMA, P_M4_QUANTITA},
+    {"voci", "Voci", P_VOCI, P_CAPACITA},
+};
+
+std::unique_ptr<juce::RangedAudioParameter> creaParametro(int i) {
+    const SpecParametro& s = specifiche()[static_cast<std::size_t>(i)];
+    const juce::ParameterID id{s.id, 1};
+    const juce::String nome = juce::String::fromUTF8(s.nome.c_str());
+    const juce::String unita = juce::String::fromUTF8(s.unita.c_str());
+    switch (s.tipo) {
+        case TipoParametro::Scelta: {
+            juce::StringArray scelte;
+            for (const auto& c : s.scelte) scelte.add(juce::String::fromUTF8(c.c_str()));
+            return std::make_unique<juce::AudioParameterChoice>(
+                id, nome, scelte, int(s.predefinito),
+                juce::AudioParameterChoiceAttributes().withAutomatable(s.automatizzabile));
+        }
+        case TipoParametro::Interruttore:
+            return std::make_unique<juce::AudioParameterBool>(
+                id, nome, s.predefinito > 0.5f, juce::AudioParameterBoolAttributes().withAutomatable(s.automatizzabile));
+        case TipoParametro::Intero:
+            return std::make_unique<juce::AudioParameterInt>(
+                id, nome, int(s.minimo), int(s.massimo), int(s.predefinito),
+                juce::AudioParameterIntAttributes().withLabel(unita).withAutomatable(s.automatizzabile));
+        case TipoParametro::Continuo:
+        default: {
+            // La curva (inclinazione) è quella della tabella: host, sessioni e CLI vedono gli stessi valori.
+            juce::NormalisableRange<float> intervallo(
+                s.minimo, s.massimo, [i](float, float, float n) { return valoreReale(i, n); },
+                [i](float, float, float v) { return valoreNormalizzato(i, v); },
+                [i](float, float, float v) { return limita(i, v); });
+            const bool intervalloAmpio = s.massimo - s.minimo >= 100.0f;
+            return std::make_unique<juce::AudioParameterFloat>(
+                id, nome, intervallo, s.predefinito,
+                juce::AudioParameterFloatAttributes()
+                    .withLabel(unita)
+                    .withAutomatable(s.automatizzabile)
+                    .withStringFromValueFunction([intervalloAmpio](float v, int) {
+                        return juce::String(v, intervalloAmpio ? 1 : 3);
+                    }));
+        }
+    }
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout creaLayout() {
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    for (const auto& g : GRUPPI) {
+        auto gruppo = std::make_unique<juce::AudioProcessorParameterGroup>(g.id, g.nome, " | ");
+        for (int i = g.da; i <= g.a; ++i) gruppo->addChild(creaParametro(i));
+        layout.add(std::move(gruppo));
+    }
+    return layout;
+}
+
+
+std::unique_ptr<juce::PropertiesFile> impostazioni() {
+    juce::PropertiesFile::Options o;
+    o.applicationName = "Risintesi";
+    o.folderName = "Controtempo";
+    o.filenameSuffix = ".settings";
+    o.osxLibrarySubFolder = "Application Support";
+    return std::make_unique<juce::PropertiesFile>(o);
+}
+
+std::string utf8(const juce::File& f) { return f.getFullPathName().toStdString(); }
+
+} // namespace
+
+juce::AudioProcessor::BusesProperties ProcessoreRisintesi::proprietaBus() {
+    const auto stereo = juce::AudioChannelSet::stereo();
+    return juce::AudioProcessor::BusesProperties()
+        .withOutput("Principale", stereo, true)
+        .withOutput("Tonale", stereo, true)
+        .withOutput("Rumore", stereo, true)
+        .withOutput("Pedale", stereo, true)
+        .withOutput("Originale", stereo, true);
+}
+
+ProcessoreRisintesi::ProcessoreRisintesi()
+    : juce::AudioProcessor(proprietaBus()), parametri_(*this, nullptr, "risintesi", creaLayout()) {
+    for (int i = 0; i < N_PARAMETRI; ++i) {
+        const auto& id = specifiche()[static_cast<std::size_t>(i)].id;
+        grezzi_.push_back(parametri_.getRawParameterValue(id));
+        ranged_.push_back(parametri_.getParameter(id));
+        jassert(grezzi_.back() != nullptr && ranged_.back() != nullptr);
+    }
+    eventi_.reserve(4096);
+    if (!juce::SystemStats::getEnvironmentVariable("RISINTESI_SENZA_IMPOSTAZIONI", {}).isNotEmpty()) {
+        const juce::String c = impostazioni()->getValue("cartella_progetto");
+        if (c.isNotEmpty() && juce::File::isAbsolutePath(c)) cartellaProgetto_ = juce::File(c);
+    }
+}
+
+ProcessoreRisintesi::~ProcessoreRisintesi() = default;
+
+void ProcessoreRisintesi::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    motore_.prepara(sampleRate, samplesPerBlock);
+}
+
+bool ProcessoreRisintesi::isBusesLayoutSupported(const BusesLayout& layout) const {
+    if (!layout.inputBuses.isEmpty()) return false;
+    if (layout.outputBuses.size() != N_BUS) return false;
+    if (layout.outputBuses[0] != juce::AudioChannelSet::stereo()) return false;
+    for (int b = 1; b < layout.outputBuses.size(); ++b) {
+        const auto& c = layout.outputBuses[b];
+        if (!c.isDisabled() && c != juce::AudioChannelSet::stereo()) return false;
+    }
+    return true;
+}
+
+void ProcessoreRisintesi::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    juce::ScopedNoDenormals senzaDenormali;
+    const int n = buffer.getNumSamples();
+    buffer.clear();
+    if (n <= 0) return;
+
+    auto& valori = motore_.parametri();
+    for (std::size_t i = 0; i < grezzi_.size(); ++i) valori[i] = grezzi_[i]->load(std::memory_order_relaxed);
+
+    eventi_.clear();
+    for (const auto m : midi) {
+        if (m.numBytes < 1 || m.numBytes > 3 || m.data[0] < 0x80 || m.data[0] >= 0xF0) continue;
+        if (eventi_.size() == eventi_.capacity()) break; // niente allocazioni nel thread audio
+        EventoMidi e;
+        e.campione = juce::jlimit(0, n - 1, m.samplePosition);
+        for (int k = 0; k < m.numBytes; ++k) e.byte[k] = m.data[k];
+        eventi_.push_back(e);
+    }
+
+    Trasporto t;
+    if (auto* ph = getPlayHead()) {
+        if (const auto pos = ph->getPosition()) {
+            t.inRiproduzione = pos->getIsPlaying();
+            if (const auto bpm = pos->getBpm()) t.bpm = *bpm > 0 ? *bpm : 120.0;
+            const auto ppq = pos->getPpqPosition();
+            const auto sec = pos->getTimeInSeconds();
+            if (ppq || sec) {
+                t.valido = true;
+                t.ppq = ppq ? *ppq : *sec * t.bpm / 60.0;
+                t.secondi = sec ? *sec : *ppq * 60.0 / t.bpm;
+            }
+        }
+    }
+
+    Uscite u;
+    auto collega = [&](int b, float* (&destinazione)[2]) {
+        if (b >= getBusCount(false) || !getBus(false, b)->isEnabled()) return;
+        auto bb = getBusBuffer(buffer, false, b);
+        if (bb.getNumChannels() < 2) return;
+        destinazione[0] = bb.getWritePointer(0);
+        destinazione[1] = bb.getWritePointer(1);
+    };
+    collega(BUS_PRINCIPALE, u.principale);
+    collega(BUS_TONALE, u.tonale);
+    collega(BUS_RUMORE, u.rumore);
+    collega(BUS_PEDALE, u.pedale);
+    collega(BUS_ORIGINALE, u.originale);
+    if (u.principale[0] == nullptr) return;
+    motore_.elabora(u, n, eventi_.data(), static_cast<int>(eventi_.size()), t);
+}
+
+juce::AudioProcessorEditor* ProcessoreRisintesi::createEditor() { return new EditorRisintesi(*this); }
+
+// --- Stato ---
+
+ValoriParametri ProcessoreRisintesi::valoriAttuali() const {
+    ValoriParametri v{};
+    for (std::size_t i = 0; i < grezzi_.size(); ++i) v[i] = grezzi_[i]->load();
+    return v;
+}
+
+void ProcessoreRisintesi::applicaValori(const ValoriParametri& valori) {
+    for (int i = 0; i < N_PARAMETRI; ++i) {
+        auto* p = ranged_[static_cast<std::size_t>(i)];
+        p->setValueNotifyingHost(p->convertTo0to1(limita(i, valori[static_cast<std::size_t>(i)])));
+    }
+}
+
+Sessione ProcessoreRisintesi::sessioneCorrente() const {
+    const juce::ScopedLock g(blocco_);
+    Sessione s = sessione_;
+    s.parametri = valoriAttuali();
+    return s;
+}
+
+RapportoDipendenze ProcessoreRisintesi::rapporto() const {
+    const juce::ScopedLock g(blocco_);
+    return rapporto_;
+}
+
+std::string ProcessoreRisintesi::ultimoMessaggio() const {
+    const juce::ScopedLock g(blocco_);
+    return messaggio_;
+}
+
+void ProcessoreRisintesi::imposta(std::string messaggio) {
+    {
+        const juce::ScopedLock g(blocco_);
+        messaggio_ = std::move(messaggio);
+    }
+    ++versione_;
+}
+
+void ProcessoreRisintesi::getStateInformation(juce::MemoryBlock& dest) {
+    const std::string json = sessioneInJson(sessioneCorrente(), true);
+    dest.append(json.data(), json.size());
+}
+
+void ProcessoreRisintesi::setStateInformation(const void* data, int sizeInBytes) {
+    if (data == nullptr || sizeInBytes <= 0) return;
+    Sessione s;
+    try {
+        s = sessioneDaJson(std::string(static_cast<const char*>(data), static_cast<std::size_t>(sizeInBytes)));
+    } catch (const std::exception& e) {
+        imposta(std::string("stato non leggibile, ignorato: ") + e.what());
+        return;
+    }
+    applicaValori(s.parametri);
+    {
+        const juce::ScopedLock g(blocco_);
+        sessione_ = std::move(s);
+        ricaricaModello();
+    }
+    imposta("stato richiamato");
+}
+
+std::vector<std::string> ProcessoreRisintesi::radici() const {
+    std::vector<std::string> r;
+    if (cartellaProgetto_.isDirectory()) r.push_back(utf8(cartellaProgetto_));
+    return r;
+}
+
+// Con blocco_ già preso.
+void ProcessoreRisintesi::ricaricaModello() {
+    RapportoDipendenze r;
+    std::shared_ptr<Modello> m;
+    // Un'analisi trovata su disco viene incorporata: al prossimo salvataggio il Set la contiene.
+    if (sessione_.analisiDati.empty() && !sessione_.analisi.vuota()) {
+        std::vector<std::string> rad = radici();
+        if (!sessione_.cartellaProgetto.empty()) rad.push_back(sessione_.cartellaProgetto);
+        const Risoluzione ris = risolvi(sessione_.analisi, rad, FileSystem::reale());
+        if (ris.trovata) {
+            try {
+                std::vector<std::uint8_t> dati = leggiFileBinario(ris.percorso);
+                leggiSdif(dati);
+                sessione_.analisiDati = std::move(dati);
+                r.messaggi.push_back("analisi letta da " + ris.percorso + " (" + ris.come + ") e incorporata");
+            } catch (const std::exception& e) {
+                r.messaggi.push_back(std::string("analisi non leggibile: ") + e.what());
+            }
+        }
+    }
+    try {
+        m = caricaModello(sessione_, radici(), FileSystem::reale(), r);
+    } catch (const std::exception& e) {
+        r.messaggi.push_back(e.what());
+    }
+    motore_.impostaModello(m);
+    motore_.impostaAccordatura(sessione_.accordatura);
+    rapporto_ = std::move(r);
+    ++versione_;
+}
+
+// --- Caricamenti ---
+
+std::string ProcessoreRisintesi::caricaFile(const juce::File& file) {
+    const juce::String est = file.getFileExtension().toLowerCase();
+    if (est == ".sdif") return caricaAnalisi(file);
+    if (est == ".wav" || est == ".wave") return caricaSorgente(file);
+    if (est == ".ascl" || est == ".scl" || est == ".kbm") return caricaAccordatura(file);
+    if (est == ".json") return caricaSessione(file);
+    const std::string m = "tipo di file non riconosciuto: " + file.getFileName().toStdString() +
+                          " (servono .sdif, .wav, .ascl, .scl, .kbm o .json)";
+    imposta(m);
+    return m;
+}
+
+std::string ProcessoreRisintesi::caricaAnalisi(const juce::File& file) {
+    const std::string percorso = utf8(file);
+    std::string m;
+    try {
+        std::vector<std::uint8_t> dati = leggiFileBinario(percorso);
+        const Analisi a = leggiSdif(dati);
+        const juce::ScopedLock g(blocco_);
+        if (cartellaProgetto_.isDirectory()) sessione_.cartellaProgetto = utf8(cartellaProgetto_);
+        std::vector<std::string> rad = radici();
+        if (!sessione_.cartellaProgetto.empty()) rad.push_back(sessione_.cartellaProgetto);
+        const FileSystem fs = FileSystem::reale();
+        sessione_.analisiDati = std::move(dati);
+        sessione_.analisi = descriviDipendenza(percorso, rad, fs);
+        // La sorgente indicata dall'analisi, se c'è: la si cerca come le altre dipendenze.
+        const std::string sp = a.metaTesto("sorgente_percorso");
+        if (!sp.empty()) {
+            Dipendenza d;
+            d.percorso = sp;
+            d.nome = a.metaTesto("sorgente_nome").empty() ? nomeFile(sp) : a.metaTesto("sorgente_nome");
+            d.sha256 = a.metaTesto("sorgente_sha256");
+            for (const auto& r : rad)
+                if (d.relativo.empty()) d.relativo = relativo(sp, r);
+            sessione_.sorgente = d;
+        }
+        ricaricaModello();
+        m = "analisi caricata: " + nomeFile(percorso) + ", " + std::to_string(a.parziali.size()) + " parziali, " +
+            juce::String(a.durata(), 2).toStdString() + " s";
+    } catch (const std::exception& e) {
+        m = std::string("analisi non caricata: ") + e.what();
+    }
+    imposta(m);
+    return m;
+}
+
+std::string ProcessoreRisintesi::caricaSorgente(const juce::File& file) {
+    const std::string percorso = utf8(file);
+    std::string m;
+    try {
+        const juce::ScopedLock g(blocco_);
+        std::vector<std::string> rad = radici();
+        if (!sessione_.cartellaProgetto.empty()) rad.push_back(sessione_.cartellaProgetto);
+        sessione_.sorgente = descriviDipendenza(percorso, rad, FileSystem::reale());
+        ricaricaModello();
+        m = "sorgente: " + nomeFile(percorso);
+        if (auto mod = motore_.modello()) {
+            const std::string atteso = mod->analisi.metaTesto("sorgente_sha256");
+            if (!atteso.empty() && atteso != sessione_.sorgente.sha256)
+                m += " (attenzione: non è il file da cui è stata fatta l'analisi)";
+        }
+        if (!rapporto_.sorgenteDisponibile) m += " (non leggibile come WAV)";
+    } catch (const std::exception& e) {
+        m = std::string("sorgente non caricata: ") + e.what();
+    }
+    imposta(m);
+    return m;
+}
+
+std::string ProcessoreRisintesi::caricaAccordatura(const juce::File& file) {
+    const std::string percorso = utf8(file);
+    std::string m;
+    try {
+        Accordatura a = leggiAccordatura(percorso);
+        const juce::ScopedLock g(blocco_);
+        sessione_.accordatura = a;
+        sessione_.accordaturaPercorso = percorso;
+        motore_.impostaAccordatura(a);
+        m = "accordatura: " + a.nome() + " (" + a.descrizione() + ")";
+    } catch (const std::exception& e) {
+        m = std::string("accordatura non caricata: ") + e.what();
+    }
+    imposta(m);
+    return m;
+}
+
+void ProcessoreRisintesi::togliAccordatura() {
+    {
+        const juce::ScopedLock g(blocco_);
+        sessione_.accordatura = Accordatura();
+        sessione_.accordaturaPercorso.clear();
+        motore_.impostaAccordatura(sessione_.accordatura);
+    }
+    imposta("accordatura: 12-TET");
+}
+
+std::string ProcessoreRisintesi::caricaSessione(const juce::File& file) {
+    juce::MemoryBlock dati;
+    if (!file.loadFileAsData(dati)) {
+        imposta("sessione non leggibile: " + utf8(file));
+        return ultimoMessaggio();
+    }
+    setStateInformation(dati.getData(), static_cast<int>(dati.getSize()));
+    const std::string m = ultimoMessaggio() == "stato richiamato" ? "sessione caricata: " + nomeFile(utf8(file)) : ultimoMessaggio();
+    imposta(m);
+    return m;
+}
+
+std::string ProcessoreRisintesi::esportaSessione(const juce::File& file) {
+    const std::string json = sessioneInJson(sessioneCorrente(), true);
+    const std::string m = file.replaceWithData(json.data(), json.size()) ? "sessione esportata: " + nomeFile(utf8(file))
+                                                                       : "impossibile scrivere " + utf8(file);
+    imposta(m);
+    return m;
+}
+
+void ProcessoreRisintesi::impostaCartellaProgetto(const juce::File& cartella, bool ricorda) {
+    {
+        const juce::ScopedLock g(blocco_);
+        cartellaProgetto_ = cartella;
+        ricaricaModello();
+    }
+    if (ricorda) {
+        auto p = impostazioni();
+        p->setValue("cartella_progetto", cartella.getFullPathName());
+        p->saveIfNeeded();
+    }
+    imposta("cartella progetto: " + utf8(cartella));
+}
+
+juce::File ProcessoreRisintesi::cartellaProgetto() const {
+    const juce::ScopedLock g(blocco_);
+    return cartellaProgetto_;
+}
+
+void ProcessoreRisintesi::salvaVariante(int indice) {
+    if (indice < 0 || indice >= N_VARIANTI) return;
+    {
+        const juce::ScopedLock g(blocco_);
+        sessione_.varianti[static_cast<std::size_t>(indice)] = valoriAttuali();
+        sessione_.varianteAttiva = indice;
+    }
+    imposta(std::string("variante ") + char('A' + indice) + " salvata");
+}
+
+bool ProcessoreRisintesi::richiamaVariante(int indice) {
+    if (indice < 0 || indice >= N_VARIANTI) return false;
+    ValoriParametri v{};
+    {
+        const juce::ScopedLock g(blocco_);
+        const auto& opz = sessione_.varianti[static_cast<std::size_t>(indice)];
+        if (!opz) return false;
+        v = *opz;
+        sessione_.varianteAttiva = indice;
+    }
+    applicaValori(v);
+    imposta(std::string("variante ") + char('A' + indice) + " richiamata");
+    return true;
+}
+
+bool ProcessoreRisintesi::haVariante(int indice) const {
+    if (indice < 0 || indice >= N_VARIANTI) return false;
+    const juce::ScopedLock g(blocco_);
+    return sessione_.varianti[static_cast<std::size_t>(indice)].has_value();
+}
+
+#ifndef JucePlugin_Name // fuori dal plugin (host di prova) nessuno la dichiara
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+#endif
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ProcessoreRisintesi(); }
