@@ -1,0 +1,38 @@
+[project]
+name = "risintesi-analisi"
+version = "0.1.0"
+description = "Analizzatore offline di Risintesi: traccia i parziali, il rumore e gli eventi e scrive un file SDIF."
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+    "soundfile>=0.14.0",
+]
+
+[project.scripts]
+risintesi = "risintesi_analisi.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+interop = [
+    "pysdif3>=1.0.1",
+]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "scipy-stubs>=1.18.1.1",
+]
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["soundfile"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
