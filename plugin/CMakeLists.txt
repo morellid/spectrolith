@@ -23,7 +23,7 @@ juce_add_plugin(Risintesi
   COPY_PLUGIN_AFTER_BUILD ${RISINTESI_COPIA_PLUGIN})
 
 set(SORGENTI_PLUGIN Processore.cpp Editor.cpp)
-set(DEFINIZIONI_JUCE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+set(DEFINIZIONI_JUCE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 set(MODULI_JUCE juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_basics)
 
 target_sources(Risintesi PRIVATE ${SORGENTI_PLUGIN})
