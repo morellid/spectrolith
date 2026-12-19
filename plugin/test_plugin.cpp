@@ -269,7 +269,7 @@ TEST_CASE("MPE: due note sullo stesso tasto con bend diversi per canale") {
           doctest::Approx(440.0 * std::pow(2.0, 7.0 / 12.0)).epsilon(5e-4));
 }
 
-TEST_CASE("uscite separate: pedale solo sul suo bus, mono controllabile") {
+TEST_CASE("uscite separate: pedale solo sul suo bus, principale come somma, bus spenti") {
     Sessione s;
     s.analisiDati = sdifCostante({{912.0f, 0.2f}}, 4.0);
     s.accordatura = leggiAccordatura(std::string(CARTELLA_ACCORDATURE) + "/05-ganimede-juno.ascl");
