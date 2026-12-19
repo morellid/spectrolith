@@ -43,17 +43,27 @@ def inviluppo(x: F64, sr: float, passo: float = 1e-3, finestra: float = 2e-3) ->
     return np.asarray(np.sqrt(np.maximum(q[b] - q[a], 0) / np.maximum(b - a, 1)), dtype=np.float64)
 
 
-def attacchi(x: F64, sr: float, soglia_rel: float = 0.25, distanza: float = 0.08) -> list[float]:
-    """Tempi (s) in cui l'inviluppo supera ``soglia_rel`` del massimo dopo un tratto sotto soglia."""
+def attacchi(x: F64, sr: float, soglia_rel: float = 0.25, riarmo_rel: float = 0.08, distanza: float = 0.08) -> list[float]:
+    """Tempi (s) in cui l'inviluppo supera ``soglia_rel`` del massimo.
+
+    Isteresi: dopo un attacco il rilevatore si riarma solo quando l'inviluppo
+    scende sotto ``riarmo_rel`` del massimo, così le piccole oscillazioni di una
+    coda vicino alla soglia non contano come nuovi colpi.
+    """
     env = inviluppo(x, sr)
-    s = soglia_rel * float(np.max(env))
+    picco = float(np.max(env))
+    s, riarmo = soglia_rel * picco, riarmo_rel * picco
     tempi: list[float] = []
+    armato = env[0] < riarmo
     ultimo = -1e9
     for i in range(1, len(env)):
-        if env[i] >= s > env[i - 1] and i * 1e-3 - ultimo >= distanza:
+        if not armato and env[i] < riarmo:
+            armato = True
+        if armato and env[i] >= s > env[i - 1] and i * 1e-3 - ultimo >= distanza:
             frazione = (s - env[i - 1]) / (env[i] - env[i - 1])
             tempi.append((i - 1 + frazione) * 1e-3)
             ultimo = i * 1e-3
+            armato = False
     return tempi
 
 
