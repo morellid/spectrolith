@@ -120,6 +120,7 @@ std::string sessioneInJson(const Sessione& s, bool incorporaAnalisi) {
     j["varianti"] = varianti;
     j["variante_attiva"] = s.varianteAttiva >= 0 ? NOMI_VARIANTI[s.varianteAttiva] : "";
     j["note"] = s.note;
+    if (!s.opzioniAnalisi.empty()) j["opzioni_analisi"] = s.opzioniAnalisi;
     return j.dump(1);
 }
 
@@ -158,6 +159,9 @@ Sessione sessioneDaJson(const std::string& testo) {
     for (int i = 0; i < N_VARIANTI; ++i)
         if (attiva == NOMI_VARIANTI[i]) s.varianteAttiva = i;
     s.note = j.value("note", "");
+    if (j.contains("opzioni_analisi") && j["opzioni_analisi"].is_object())
+        for (const auto& [k, v] : j["opzioni_analisi"].items())
+            if (v.is_string()) s.opzioniAnalisi[k] = v.get<std::string>();
     return s;
 }
 

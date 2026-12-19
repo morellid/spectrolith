@@ -8,6 +8,7 @@
 #include "risintesi/sessione.h"
 #include "risintesi/wav.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -481,6 +482,178 @@ TEST_CASE("caricamento per trascinamento: analisi, sorgente dai metadati, accord
     CHECK(q.caricaSessione(esportata).rfind("sessione caricata", 0) == 0);
     CHECK(q.haVariante(1));
     CHECK(q.rapporto().analisiDisponibile);
+}
+
+namespace {
+
+// Ampiezza della componente a `hz` fra t0 e t1 (proiezione su seno e coseno).
+double ampiezzaA(const std::vector<float>& x, double hz, double t0, double t1) {
+    const long a = long(t0 * SR), b = long(t1 * SR);
+    double c = 0, s = 0;
+    for (long i = a; i < b; ++i) {
+        const double w = 2 * juce::MathConstants<double>::pi * hz * double(i) / SR;
+        c += x[std::size_t(i)] * std::cos(w);
+        s += x[std::size_t(i)] * std::sin(w);
+    }
+    return 2.0 * std::hypot(c, s) / double(b - a);
+}
+
+// WAV stereo: 500 Hz a sinistra, 1500 Hz a destra.
+juce::File wavDueToni(const juce::File& cartella, double secondi = 3.0) {
+    AudioWav w;
+    w.frequenza = SR;
+    const std::size_t n = std::size_t(secondi * SR);
+    w.canali.assign(2, std::vector<float>(n));
+    for (std::size_t i = 0; i < n; ++i) {
+        const double t = double(i) / SR;
+        w.canali[0][i] = 0.25f * float(std::sin(2 * juce::MathConstants<double>::pi * 500.0 * t));
+        w.canali[1][i] = 0.25f * float(std::sin(2 * juce::MathConstants<double>::pi * 1500.0 * t));
+    }
+    const juce::File f = cartella.getChildFile("due toni.wav");
+    scriviWav(f.getFullPathName().toStdString(), w, 24);
+    return f;
+}
+
+std::vector<float> frequenzeMediane(const ProcessoreRisintesi& p) {
+    std::vector<float> f;
+    if (auto m = p.motore().modello())
+        for (const auto& pz : m->analisi.parziali)
+            if (!pz.esclusa && pz.ampMedia > 0.05f) f.push_back(pz.freqMediana);
+    std::sort(f.begin(), f.end());
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("analisi dal plugin: il WAV si analizza in background e l'SDIF finisce nello stato") {
+    CartellaTemporanea tmp;
+    const juce::File wav = wavDueToni(tmp.dir);
+    ProcessoreRisintesi p;
+    CHECK(p.impostaOpzioneAnalisi("banda-max", "3000").empty());
+    CHECK_FALSE(p.impostaOpzioneAnalisi("finestra-ms", "ottantacinque").empty());
+    CHECK(p.opzioniAnalisi().finestraMs == 85.0);
+    CHECK(p.analizza(wav).rfind("analisi di due toni.wav in corso", 0) == 0);
+    REQUIRE(p.attendiAnalisi(30000));
+    CHECK(p.ultimoMessaggio().rfind("analisi pronta", 0) == 0);
+    const auto f = frequenzeMediane(p);
+    REQUIRE(f.size() == 2);
+    CHECK(f[0] == doctest::Approx(500.0).epsilon(1e-3));
+    CHECK(f[1] == doctest::Approx(1500.0).epsilon(1e-3));
+
+    // Stessa analisi della CLI con le stesse opzioni.
+    OpzioniAnalisi op;
+    op.bandaMax = 3000;
+    const Analisi diretta = leggiSdif(scriviSdif(analizzaFile(wav.getFullPathName().toStdString(), op)));
+    CHECK(p.motore().modello()->analisi.parziali.size() == diretta.parziali.size());
+
+    // Nello stato: SDIF incorporato, sorgente e opzioni. Richiamato altrove suona senza file.
+    const std::string salvato = stato(p);
+    const Sessione s = sessioneDaJson(salvato);
+    CHECK_FALSE(s.analisiDati.empty());
+    CHECK(s.sorgente.nome == "due toni.wav");
+    CHECK(s.opzioniAnalisi.at("banda-max") == "3000.0");
+    ProcessoreRisintesi q;
+    richiama(q, salvato);
+    CHECK(q.opzioniAnalisi().bandaMax == 3000.0);
+    CHECK(q.rapporto().analisiDisponibile);
+    CHECK(frequenzeMediane(q) == f);
+
+    // Su richiesta, l'analisi si salva come .sdif accanto alla sorgente.
+    CHECK(p.salvaAnalisiAccanto().rfind("analisi salvata", 0) == 0);
+    const juce::File sdif = tmp.dir.getChildFile("due toni.sdif");
+    REQUIRE(sdif.existsAsFile());
+    CHECK(leggiSdif(leggiFileBinario(sdif.getFullPathName().toStdString())).parziali.size() == diretta.parziali.size());
+    CHECK(p.sessioneCorrente().analisi.nome == "due toni.sdif");
+}
+
+TEST_CASE("rianalisi durante il play: si sente la precedente finché la nuova non è pronta, poi si passa senza scatti") {
+    CartellaTemporanea tmp;
+    const juce::File wav = wavDueToni(tmp.dir);
+    ProcessoreRisintesi p;
+    p.analizza(wav);
+    REQUIRE(p.attendiAnalisi(30000));
+    REQUIRE(frequenzeMediane(p).size() == 2);
+
+    // Lettura ferma: la voce suona finché serve, qualunque sia la durata dell'analisi su questa macchina.
+    imposta(p, P_VELOCITA, 0.0f);
+    p.setRateAndBufferSizeDetails(SR, BLOCCO);
+    p.prepareToPlay(SR, BLOCCO);
+    juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), BLOCCO);
+    std::vector<float> l;
+    long inizioRianalisi = -1, fineRianalisi = -1;
+    for (long pos = 0; pos < long(60 * SR) && (fineRianalisi < 0 || pos < fineRianalisi + long(1.0 * SR)); pos += BLOCCO) {
+        juce::MidiBuffer midi;
+        if (pos == 0) {
+            const auto n = on(0.0, 1, 60, 127);
+            midi.addEvent(n.byte.data(), 3, 0);
+        }
+        if (inizioRianalisi < 0 && pos >= long(0.5 * SR)) {
+            // Solo sopra i 1000 Hz: dopo la rianalisi il tono a 500 Hz sparisce.
+            REQUIRE(p.impostaOpzioneAnalisi("banda-min", "1000").empty());
+            p.rianalizza();
+            inizioRianalisi = pos;
+        }
+        p.processBlock(buffer, midi);
+        l.insert(l.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + BLOCCO);
+        if (inizioRianalisi >= 0 && fineRianalisi < 0) {
+            if (!p.analisiInCorso()) fineRianalisi = pos;
+            else juce::Thread::sleep(2); // il thread audio non aspetta: qui si lascia lavorare l'analisi
+        }
+    }
+    REQUIRE(fineRianalisi > inizioRianalisi);
+    CHECK(frequenzeMediane(p).size() == 1);
+    const double tA = double(inizioRianalisi) / SR, tB = double(fineRianalisi) / SR, tFine = double(l.size()) / SR;
+    MESSAGE("rianalisi in corso da " << tA << " a " << tB << " s");
+    // Prima: entrambi i toni. Dopo: solo 1500 Hz, con la stessa voce.
+    CHECK(ampiezzaA(l, 500, 0.1, tA) > 0.02);
+    CHECK(ampiezzaA(l, 1500, 0.1, tA) > 0.02);
+    CHECK(ampiezzaA(l, 500, tB + 0.1, tFine) < 0.002);
+    CHECK(ampiezzaA(l, 1500, tB + 0.1, tFine) > 0.02);
+    CHECK(p.motore().stato().vociAttive.load() == 1);
+    // Nessuno scatto: la variazione fra campioni non supera quella del suono stabile.
+    float stabile = 0.0f, ovunque = 0.0f;
+    for (long i = long(0.1 * SR); i < long(l.size()); ++i) {
+        const float d = std::abs(l[std::size_t(i)] - l[std::size_t(i - 1)]);
+        ovunque = std::max(ovunque, d);
+        if (i < inizioRianalisi) stabile = std::max(stabile, d);
+    }
+    CHECK(ovunque <= stabile * 1.05f);
+    // Il suono non si interrompe durante l'analisi: tace al massimo la sfumatura dello scambio.
+    int finestreMute = 0;
+    for (long i = long(0.1 * SR); i + 480 < long(l.size()); i += 480)
+        if (rms(l, double(i) / SR, double(i + 480) / SR) < 1e-4) ++finestreMute;
+    CHECK(finestreMute <= 2);
+}
+
+TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
+    CartellaTemporanea tmp;
+    ProcessoreRisintesi p;
+    p.analizza(wavDueToni(tmp.dir));
+    REQUIRE(p.attendiAnalisi(30000));
+    const auto prima = p.motore().modello();
+
+    // Un minuto di rumore stereo: l'analisi dura abbastanza da annullarla a metà.
+    AudioWav w;
+    w.frequenza = SR;
+    juce::Random caso(4);
+    w.canali.assign(2, std::vector<float>(std::size_t(60 * SR)));
+    for (auto& c : w.canali)
+        for (auto& v : c) v = 0.1f * (caso.nextFloat() * 2.0f - 1.0f);
+    const juce::File lungo = tmp.dir.getChildFile("lungo.wav");
+    scriviWav(lungo.getFullPathName().toStdString(), w, 16);
+    REQUIRE(p.impostaOpzioneAnalisi("canale", "LR").empty());
+    p.analizza(lungo);
+    while (p.avanzamentoAnalisi() < 0.05 && p.analisiInCorso()) juce::Thread::sleep(1);
+    REQUIRE(p.analisiInCorso());
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    p.annullaAnalisi();
+    const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    MESSAGE("annullamento in " << ms << " ms");
+    CHECK(ms < 500.0);
+    CHECK_FALSE(p.analisiInCorso());
+    CHECK(p.motore().modello() == prima);
+    CHECK(p.ultimoMessaggio().find("annullata") != std::string::npos);
+    CHECK(p.sessioneCorrente().sorgente.nome == "due toni.wav");
 }
 
 int main(int argc, char** argv) {

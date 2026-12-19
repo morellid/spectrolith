@@ -5,6 +5,9 @@
 #include "risintesi/analisi.h"
 #include "risintesi/percorsi.h"
 
+#include <chrono>
+#include <map>
+
 using namespace ris;
 
 namespace {
@@ -90,7 +93,65 @@ std::unique_ptr<juce::PropertiesFile> impostazioni() {
 
 std::string utf8(const juce::File& f) { return f.getFullPathName().toStdString(); }
 
+std::map<std::string, std::string> opzioniInMappa(const OpzioniAnalisi& op) {
+    std::map<std::string, std::string> m;
+    for (const auto& d : descrizioneOpzioni()) m[d.nome] = opzioneComeTesto(op, d.nome);
+    return m;
+}
+
+// Valori sconosciuti o non validi (sessione di un'altra versione) restano al predefinito.
+OpzioniAnalisi opzioniDaMappa(const std::map<std::string, std::string>& m) {
+    OpzioniAnalisi op;
+    for (const auto& [k, v] : m) {
+        try {
+            impostaOpzione(op, k, v);
+        } catch (const std::exception&) {
+        }
+    }
+    return op;
+}
+
 } // namespace
+
+// Analisi di un WAV su un thread a bassa priorità. Controlla l'annullamento
+// a ogni avanzamento (ogni 8 frame), quindi si ferma in pochi millisecondi.
+class ProcessoreRisintesi::LavoroAnalisi : public juce::Thread {
+public:
+    LavoroAnalisi(ProcessoreRisintesi& p, juce::File wav, OpzioniAnalisi op, int generazione)
+        : juce::Thread("Risintesi: analisi"), p_(p), wav_(std::move(wav)), op_(std::move(op)), generazione_(generazione) {}
+    ~LavoroAnalisi() override { stopThread(10000); }
+
+    void run() override {
+        const auto inizio = std::chrono::steady_clock::now();
+        auto attuale = [this] { return p_.generazione_.load() == generazione_; };
+        try {
+            const Analisi a = analizzaFile(utf8(wav_), op_, [this](double v) {
+                p_.avanzamento_.store(0.95 * v);
+                return !threadShouldExit();
+            });
+            if (threadShouldExit()) throw AnalisiAnnullata();
+            std::vector<std::uint8_t> dati = scriviSdif(a);
+            int inclusi = 0;
+            for (const auto& pz : a.parziali) inclusi += pz.esclusa ? 0 : 1;
+            const double secondi = std::chrono::duration<double>(std::chrono::steady_clock::now() - inizio).count();
+            const std::string riassunto = "analisi pronta: " + wav_.getFileName().toStdString() + ", " +
+                                          std::to_string(inclusi) + " parziali, " + juce::String(a.durata(), 2).toStdString() +
+                                          " s analizzati in " + juce::String(secondi, 1).toStdString() + " s";
+            p_.installaAnalisi(std::move(dati), wav_, op_, generazione_, riassunto);
+        } catch (const AnalisiAnnullata&) {
+            if (attuale()) p_.imposta("analisi annullata: resta quella di prima");
+        } catch (const std::exception& e) {
+            if (attuale()) p_.imposta(std::string("analisi non riuscita: ") + e.what());
+        }
+        if (attuale()) p_.avanzamento_.store(-1.0);
+    }
+
+private:
+    ProcessoreRisintesi& p_;
+    juce::File wav_;
+    OpzioniAnalisi op_;
+    int generazione_;
+};
 
 juce::AudioProcessor::BusesProperties ProcessoreRisintesi::proprietaBus() {
     const auto stereo = juce::AudioChannelSet::stereo();
@@ -117,7 +178,7 @@ ProcessoreRisintesi::ProcessoreRisintesi()
     }
 }
 
-ProcessoreRisintesi::~ProcessoreRisintesi() = default;
+ProcessoreRisintesi::~ProcessoreRisintesi() { annullaAnalisi(); }
 
 void ProcessoreRisintesi::prepareToPlay(double sampleRate, int samplesPerBlock) {
     motore_.prepara(sampleRate, samplesPerBlock);
@@ -281,7 +342,7 @@ void ProcessoreRisintesi::ricaricaModello() {
     } catch (const std::exception& e) {
         r.messaggi.push_back(e.what());
     }
-    motore_.impostaModello(m);
+    motore_.sostituisciModello(m);
     motore_.impostaAccordatura(sessione_.accordatura);
     rapporto_ = std::move(r);
     ++versione_;
@@ -422,6 +483,151 @@ void ProcessoreRisintesi::impostaCartellaProgetto(const juce::File& cartella, bo
 juce::File ProcessoreRisintesi::cartellaProgetto() const {
     const juce::ScopedLock g(blocco_);
     return cartellaProgetto_;
+}
+
+// --- Analisi dal plugin ---
+
+std::vector<std::string> ProcessoreRisintesi::radiciConSessione() const {
+    std::vector<std::string> rad = radici();
+    if (!sessione_.cartellaProgetto.empty()) rad.push_back(sessione_.cartellaProgetto);
+    return rad;
+}
+
+std::string ProcessoreRisintesi::analizza(const juce::File& wav) {
+    annullaAnalisi();
+    if (!wav.existsAsFile()) {
+        const std::string m = "file non trovato: " + utf8(wav);
+        imposta(m);
+        return m;
+    }
+    const int g = ++generazione_;
+    avanzamento_.store(0.0);
+    lavoro_ = std::make_unique<LavoroAnalisi>(*this, wav, opzioniAnalisi(), g);
+    lavoro_->startThread(juce::Thread::Priority::low);
+    const std::string m = "analisi di " + wav.getFileName().toStdString() + " in corso" +
+                          (motore_.modello() ? ": finché non è pronta si sente quella di prima" : "");
+    imposta(m);
+    return m;
+}
+
+std::string ProcessoreRisintesi::rianalizza() {
+    juce::File wav;
+    {
+        const juce::ScopedLock g(blocco_);
+        if (!sessione_.sorgente.vuota()) {
+            const Risoluzione r = risolvi(sessione_.sorgente, radiciConSessione(), FileSystem::reale());
+            if (r.trovata) wav = juce::File(juce::String::fromUTF8(r.percorso.c_str()));
+        }
+    }
+    if (wav == juce::File()) {
+        const std::string m = "per rianalizzare serve la sorgente: trascina il WAV o usa Analizza…";
+        imposta(m);
+        return m;
+    }
+    return analizza(wav);
+}
+
+void ProcessoreRisintesi::annullaAnalisi() {
+    if (!lavoro_) return;
+    lavoro_->signalThreadShouldExit();
+    lavoro_->stopThread(10000);
+    lavoro_.reset();
+    avanzamento_.store(-1.0);
+}
+
+bool ProcessoreRisintesi::attendiAnalisi(int millisecondi) {
+    const auto limite = juce::Time::getMillisecondCounter() + juce::uint32(millisecondi);
+    while (analisiInCorso()) {
+        if (juce::Time::getMillisecondCounter() > limite) return false;
+        juce::Thread::sleep(5);
+    }
+    if (lavoro_) lavoro_->waitForThreadToExit(millisecondi);
+    return true;
+}
+
+OpzioniAnalisi ProcessoreRisintesi::opzioniAnalisi() const {
+    const juce::ScopedLock g(blocco_);
+    return opzioniDaMappa(sessione_.opzioniAnalisi);
+}
+
+std::string ProcessoreRisintesi::impostaOpzioneAnalisi(const std::string& nome, const std::string& valore) {
+    OpzioniAnalisi op = opzioniAnalisi();
+    try {
+        impostaOpzione(op, nome, valore);
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    impostaOpzioniAnalisi(op);
+    return {};
+}
+
+void ProcessoreRisintesi::impostaOpzioniAnalisi(const OpzioniAnalisi& op) {
+    {
+        const juce::ScopedLock g(blocco_);
+        sessione_.opzioniAnalisi = opzioniInMappa(op);
+    }
+    ++versione_;
+}
+
+// Dal thread dell'analisi. Il modello si costruisce fuori dal blocco, così
+// l'interfaccia resta libera; il cambio nel motore è senza scatti.
+void ProcessoreRisintesi::installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const OpzioniAnalisi& op,
+                                          int generazione, const std::string& riassunto) {
+    Sessione s;
+    std::vector<std::string> rad;
+    {
+        const juce::ScopedLock g(blocco_);
+        if (generazione != generazione_.load()) return;
+        if (cartellaProgetto_.isDirectory()) sessione_.cartellaProgetto = utf8(cartellaProgetto_);
+        rad = radiciConSessione();
+        sessione_.analisiDati = std::move(dati);
+        sessione_.analisi = Dipendenza{}; // solo incorporata, finché non la si salva accanto alla sorgente
+        sessione_.sorgente = descriviDipendenza(utf8(wav), rad, FileSystem::reale());
+        sessione_.opzioniAnalisi = opzioniInMappa(op);
+        s = sessione_;
+    }
+    RapportoDipendenze r;
+    std::shared_ptr<Modello> m;
+    try {
+        m = caricaModello(s, radici(), FileSystem::reale(), r);
+    } catch (const std::exception& e) {
+        r.messaggi.push_back(e.what());
+    }
+    r.messaggi.push_back("analisi fatta nel plugin da " + wav.getFileName().toStdString() + " e incorporata nello stato");
+    if (generazione != generazione_.load()) return;
+    avanzamento_.store(0.97);
+    motore_.sostituisciModello(m);
+    {
+        const juce::ScopedLock g(blocco_);
+        rapporto_ = std::move(r);
+    }
+    imposta(riassunto);
+}
+
+std::string ProcessoreRisintesi::salvaAnalisiAccanto() {
+    std::string m;
+    {
+        const juce::ScopedLock g(blocco_);
+        if (sessione_.analisiDati.empty()) {
+            m = "nessuna analisi da salvare";
+        } else {
+            const std::vector<std::string> rad = radiciConSessione();
+            const Risoluzione r = risolvi(sessione_.sorgente, rad, FileSystem::reale());
+            if (sessione_.sorgente.vuota() || !r.trovata) {
+                m = "sorgente non trovata: non so dove salvare l'analisi";
+            } else {
+                const juce::File sdif = juce::File(juce::String::fromUTF8(r.percorso.c_str())).withFileExtension("sdif");
+                if (sdif.replaceWithData(sessione_.analisiDati.data(), sessione_.analisiDati.size())) {
+                    sessione_.analisi = descriviDipendenza(utf8(sdif), rad, FileSystem::reale());
+                    m = "analisi salvata: " + utf8(sdif);
+                } else {
+                    m = "impossibile scrivere " + utf8(sdif);
+                }
+            }
+        }
+    }
+    imposta(m);
+    return m;
 }
 
 void ProcessoreRisintesi::salvaVariante(int indice) {

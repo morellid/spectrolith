@@ -6,6 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "risintesi/analizzatore.h"
 #include "risintesi/motore.h"
 #include "risintesi/sessione.h"
 
@@ -63,6 +64,26 @@ public:
     void impostaCartellaProgetto(const juce::File& cartella, bool ricorda = true);
     juce::File cartellaProgetto() const;
 
+    // --- Analisi dal plugin: su un thread in background, mai su quello audio ---
+    // Finché l'analisi non è pronta si sente la precedente; poi il modello
+    // cambia senza scatti (Motore::sostituisciModello) e l'SDIF si incorpora
+    // nello stato. Un'analisi in corso viene annullata da quella nuova.
+    std::string analizza(const juce::File& wav);
+    // Rianalizza la sorgente della sessione con le opzioni attuali.
+    std::string rianalizza();
+    void annullaAnalisi();
+    // Da 0 a 1 durante l'analisi; negativo quando non ce n'è una in corso.
+    double avanzamentoAnalisi() const { return avanzamento_.load(); }
+    bool analisiInCorso() const { return avanzamento_.load() >= 0.0; }
+    // Per i test: attende la fine dell'analisi. false allo scadere del tempo.
+    bool attendiAnalisi(int millisecondi);
+    ris::OpzioniAnalisi opzioniAnalisi() const;
+    // Vuoto se il valore è valido, altrimenti il motivo. Nomi di ris::descrizioneOpzioni().
+    std::string impostaOpzioneAnalisi(const std::string& nome, const std::string& valore);
+    void impostaOpzioniAnalisi(const ris::OpzioniAnalisi& op);
+    // Scrive l'analisi incorporata come .sdif accanto alla sorgente e la usa come dipendenza.
+    std::string salvaAnalisiAccanto();
+
     void salvaVariante(int indice);
     bool richiamaVariante(int indice);
     bool haVariante(int indice) const;
@@ -79,6 +100,12 @@ public:
     juce::RangedAudioParameter* parametro(int indice) const { return ranged_[static_cast<std::size_t>(indice)]; }
 
 private:
+    class LavoroAnalisi;
+    friend class LavoroAnalisi;
+    void installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const ris::OpzioniAnalisi& op,
+                         int generazione, const std::string& riassunto);
+    std::vector<std::string> radiciConSessione() const;
+
     static BusesProperties proprietaBus();
     void ricaricaModello();
     void applicaValori(const ris::ValoriParametri& valori);
@@ -98,6 +125,10 @@ private:
     std::string messaggio_;
     juce::File cartellaProgetto_;
     std::atomic<int> versione_{0};
+
+    std::unique_ptr<LavoroAnalisi> lavoro_;
+    std::atomic<double> avanzamento_{-1.0};
+    std::atomic<int> generazione_{0};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProcessoreRisintesi)
 };

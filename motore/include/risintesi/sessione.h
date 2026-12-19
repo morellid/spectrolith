@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +31,9 @@ struct Sessione {
     int varianteAttiva = -1;
     std::string cartellaProgetto; // cartella usata per i percorsi relativi al salvataggio
     std::string note;
+    // Opzioni dell'analisi fatta dal plugin, con i nomi della CLI (vedi
+    // analizzatore.h): servono a rianalizzare con le stesse impostazioni.
+    std::map<std::string, std::string> opzioniAnalisi;
 };
 
 std::string sessioneInJson(const Sessione& s, bool incorporaAnalisi = true);
