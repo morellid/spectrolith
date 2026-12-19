@@ -154,6 +154,8 @@ struct Voce {
     std::array<Lettore, LETTORI_PER_VOCE> lettori;
     double velocitaEffettiva = 1.0;
     double posizioneLisciata = 0.0;
+    double testa = 0.0;                    // testina continua della voce
+    std::array<double, N_GRUPPI> deriva{}; // scarto accumulato dai gruppi con velocità diversa
     // Pulsazione
     double tempo = 0.0;      // secondi dalla nota
     double ppqNota = 0.0;
@@ -370,12 +372,14 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
     const ValoriParametri& P = parametri_;
     auto pv = [&](int i) { return P[static_cast<std::size_t>(i)]; };
     const Analisi* an = m.modello ? &m.modello->analisi : nullptr;
-    m.esclusiBlocco = 0;
-    m.oscillatoriBlocco = 0;
+    // Contatori per blocco di controllo: allo stato va il massimo del buffer dell'host.
+    int esclusiMax = 0, oscillatoriMax = 0;
 
     int ev = 0;
     int pos = 0;
     while (pos < campioni) {
+        m.esclusiBlocco = 0;
+        m.oscillatoriBlocco = 0;
         // Eventi MIDI che cadono all'inizio di questo tratto.
         while (ev < nEventi && eventi[ev].campione <= pos) {
             const EventoMidi& e = eventi[ev++];
@@ -439,6 +443,8 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                                                             104729u * std::uint32_t(m.contatore)));
                 v.posizioneLisciata = inizio;
                 v.testaPrecedente = inizio;
+                v.testa = inizio;
+                v.deriva.fill(0.0);
                 v.velocitaEffettiva = pv(P_SOSTA) > 0.5f ? 0.0 : double(pv(P_VELOCITA));
             } else if (tipo == 0x80 || (tipo == 0x90 && d2 == 0)) {
                 for (auto& v : m.voci) {
@@ -591,12 +597,12 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                 const int modo = int(pv(P_MODO_TESTINA));
                 const bool ciclo = cicloValido && !v.cicloDisattivato;
                 Lettore& l0 = v.lettori[0];
-                const double prima = l0.testa;
+                const double prima = v.testa;
                 double delta = 0.0;
                 const double posizione = std::clamp(double(pv(P_POSIZIONE)) + 0.5 * mod[DEST_POSIZIONE], 0.0, 1.0);
                 if (modo == TESTINA_LIBERA) {
                     delta = v.velocitaEffettiva * cx.dt;
-                    l0.testa += delta;
+                    v.testa += delta;
                 } else {
                     double obiettivo = ts + posizione * dur;
                     if (modo == TESTINA_TRASPORTO) {
@@ -605,14 +611,18 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                         if (cicloValido) obiettivo = avvolgi(obiettivo, ls, le);
                     }
                     v.posizioneLisciata += (obiettivo - v.posizioneLisciata) * alfa;
-                    delta = v.posizioneLisciata - l0.testa;
-                    l0.testa = v.posizioneLisciata;
+                    delta = v.posizioneLisciata - v.testa;
+                    v.testa = v.posizioneLisciata;
                 }
-                if (ciclo) l0.testa = avvolgi(l0.testa, ls, le);
+                if (ciclo) v.testa = avvolgi(v.testa, ls, le);
                 for (int g = 0; g < N_GRUPPI; ++g) {
-                    double& d = l0.deriva[static_cast<std::size_t>(g)];
+                    double& d = v.deriva[static_cast<std::size_t>(g)];
                     d += (double(cx.pg(g, 4)) - 1.0) * delta;
                     if (cx.riallinea) d *= (1.0 - alfa);
+                }
+                if (!l0.chicco) {
+                    l0.testa = v.testa;
+                    l0.deriva = v.deriva;
                 }
 
                 // Pulsazione: eventi della sorgente o impulsi.
@@ -682,7 +692,7 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                             continue;
                         }
                         // Nuova lettura dal prossimo evento della sorgente nella regione.
-                        double inizio = l0.testa;
+                        double inizio = v.testa;
                         float durata = float(pv(P_INTERVALLO_MS)) * 1e-3f, accento = 1.0f;
                         if (!an->eventi.empty()) {
                             const double a = ciclo ? ls : ts, b = ciclo ? le : te + an->passo;
@@ -991,10 +1001,11 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                 }
                 if (v.attiva) {
                     ++attive;
-                    m.ultimaTesta = l0.testa;
+                    m.ultimaTesta = v.testa;
                     m.ultimaTestaValida = true;
+                    const bool continua = l0.attivo && !l0.chicco;
                     m.stato.testa[static_cast<std::size_t>(vi)].store(
-                        float(lettoreAttivo ? (l0.attivo ? l0.testa : testaRecente) : l0.testa), std::memory_order_relaxed);
+                        float(continua || !lettoreAttivo ? v.testa : testaRecente), std::memory_order_relaxed);
                 } else {
                     m.stato.testa[static_cast<std::size_t>(vi)].store(TESTA_SPENTA, std::memory_order_relaxed);
                 }
@@ -1053,10 +1064,12 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
         }
         m.testaOriginale = testaOriginaleObiettivo;
         m.stato.vociAttive.store(attive, std::memory_order_relaxed);
+        esclusiMax = std::max(esclusiMax, m.esclusiBlocco);
+        oscillatoriMax = std::max(oscillatoriMax, m.oscillatoriBlocco);
         pos += n;
     }
-    m.stato.esclusiPerCapacita.store(m.esclusiBlocco, std::memory_order_relaxed);
-    m.stato.oscillatori.store(m.oscillatoriBlocco, std::memory_order_relaxed);
+    m.stato.esclusiPerCapacita.store(esclusiMax, std::memory_order_relaxed);
+    m.stato.oscillatori.store(oscillatoriMax, std::memory_order_relaxed);
 }
 
 } // namespace ris

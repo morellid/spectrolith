@@ -34,9 +34,12 @@ add_subdirectory(render)
 
 if(RISINTESI_TEST)
   enable_testing()
+  # Clone git a un tag fisso (commit 1da23a3e): più robusto degli archivi .tar.gz
+  # dietro proxy che filtrano i download di GitHub.
   FetchContent_Declare(doctest
-    URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
-    URL_HASH SHA256=bed0a592eb3a63e0454e66e8f0ae81a568cca800a893f61cc8161c26dd9e6219)
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+    GIT_TAG v2.4.12
+    GIT_SHALLOW TRUE)
   set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(doctest)
   add_subdirectory(test)
