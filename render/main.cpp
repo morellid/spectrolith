@@ -19,6 +19,15 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
 using json = nlohmann::json;
 using namespace ris;
 
@@ -435,11 +444,38 @@ int comandoAnalizza(const Argomenti& a) {
     return 0;
 }
 
+// Gli argomenti in UTF-8, come li usa tutto il motore. Su Windows argv arriva
+// nella code page ANSI e un percorso come "città.wav" non si aprirebbe: si
+// rileggono dalla riga di comando in UTF-16.
+std::vector<std::string> argomentiUtf8(int argc, char** argv) {
+#ifdef _WIN32
+    int n = 0;
+    if (LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n)) {
+        std::vector<std::string> v;
+        for (int i = 0; i < n; ++i) {
+            const int byte = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, nullptr, 0, nullptr, nullptr);
+            std::string s(static_cast<std::size_t>(byte > 0 ? byte - 1 : 0), '\0');
+            if (byte > 1) WideCharToMultiByte(CP_UTF8, 0, w[i], -1, s.data(), byte, nullptr, nullptr);
+            v.push_back(std::move(s));
+        }
+        LocalFree(w);
+        return v;
+    }
+#endif
+    return {argv, argv + argc};
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     try {
-        const Argomenti a = analizzaArgomenti(argc, argv);
+        std::vector<std::string> testi = argomentiUtf8(argc, argv);
+        std::vector<char*> puntatori;
+        for (auto& t : testi) puntatori.push_back(t.data());
+        const Argomenti a = analizzaArgomenti(static_cast<int>(puntatori.size()), puntatori.data());
         if (a.comando == "sessione") return comandoSessione(a);
         if (a.comando == "render") return comandoRender(a);
         if (a.comando == "verifica") return comandoVerifica(a);
