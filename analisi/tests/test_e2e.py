@@ -7,10 +7,8 @@ tests/misure.py, indipendente da analizzatore e motore.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +18,9 @@ import pytest
 import soundfile as sf
 
 from risintesi_analisi import sdif
-from risintesi_analisi.analisi import Opzioni, analizza_file, analizza_segnale
+from risintesi_analisi.analisi import Opzioni, analizza_file
 
+from .cpp import analizza_cpp, cli, render_bin
 from .misure import attacchi, durata_coda, frequenza_picco, livello_db
 from .segnali import SR, frequenza_glissando, glissando, impulsi, toni
 
@@ -30,36 +29,34 @@ REPO = RADICE.parent
 F64 = npt.NDArray[np.float64]
 
 
-def _render_bin() -> Path:
-    da_ambiente = os.environ.get("RISINTESI_RENDER")
-    candidati = [Path(da_ambiente)] if da_ambiente else []
-    nome = "risintesi-render.exe" if sys.platform == "win32" else "risintesi-render"
-    candidati += [
-        RADICE / "build" / "render" / nome,
-        RADICE / "build" / "render" / "Release" / nome,
-    ]
-    for c in candidati:
-        if c.is_file():
-            return c
-    pytest.fail(
-        "risintesi-render non trovato: compilare con "
-        "`cmake -S risintesi -B risintesi/build && cmake --build risintesi/build` "
-        "oppure indicare il percorso in RISINTESI_RENDER"
-    )
-
-
 def _cli(*argomenti: str | Path) -> subprocess.CompletedProcess[str]:
-    r = subprocess.run([str(_render_bin()), *map(str, argomenti)], capture_output=True, text=True, encoding="utf-8")
-    assert r.returncode == 0, f"risintesi-render {argomenti[0]} fallito:\n{r.stdout}\n{r.stderr}"
-    return r
+    return cli(*argomenti)
+
+
+# Ogni test gira due volte: con l'SDIF scritto dall'analizzatore Python e con
+# quello scritto dall'analizzatore C++ del motore (lo stesso del plugin).
+@pytest.fixture(params=["python", "cpp"], autouse=True)
+def analizzatore(request: pytest.FixtureRequest) -> str:
+    global _ANALIZZATORE
+    _ANALIZZATORE = str(request.param)
+    return _ANALIZZATORE
+
+
+_ANALIZZATORE = "python"
+
+
+def _scrivi_analisi(sorgente: Path, op: Opzioni, percorso: Path) -> None:
+    if _ANALIZZATORE == "cpp":
+        analizza_cpp(sorgente, op, percorso)
+    else:
+        sdif.scrivi(analizza_file(sorgente, op), percorso)
 
 
 def _analizza(cartella: Path, x: F64, op: Opzioni, nome: str = "a") -> Path:
     wav = cartella / f"{nome}.wav"
     sf.write(str(wav), x, SR, subtype="FLOAT")
-    a = analizza_file(wav, op)
     percorso = cartella / f"{nome}.sdif"
-    sdif.scrivi(a, percorso)
+    _scrivi_analisi(wav, op, percorso)
     return percorso
 
 
@@ -263,7 +260,7 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     sf.write(str(sorgente), np.column_stack([x, 0.8 * x]), SR, subtype="PCM_24")
     analisi = progetto / "analysis" / "05-ganimede.sdif"
     analisi.parent.mkdir()
-    sdif.scrivi(analizza_file(sorgente, Opzioni(canale="LR", banda_min=300, banda_max=6000)), analisi)
+    _scrivi_analisi(sorgente, Opzioni(canale="LR", banda_min=300, banda_max=6000), analisi)
     accordatura = progetto / "tunings" / "05-ganimede-juno.ascl"
     accordatura.parent.mkdir()
     shutil.copy(REPO / "tunings" / "05-ganimede-juno.ascl", accordatura)
@@ -322,7 +319,7 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     np.testing.assert_array_equal(stem_prima["tonale"], stem_senza["tonale"])
     assert np.max(np.abs(stem_senza["originale"])) == 0
     r = subprocess.run(
-        [str(_render_bin()), "verifica", "--sessione", str(altrove / "sessione.json"), "--radice", str(altrove)],
+        [str(render_bin()), "verifica", "--sessione", str(altrove / "sessione.json"), "--radice", str(altrove)],
         capture_output=True, text=True, encoding="utf-8",
     )
     assert r.returncode == 3 and "manca: sorgente 05-ganimede.wav" in r.stdout
