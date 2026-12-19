@@ -182,7 +182,13 @@ ValoriParametri valoriPredefiniti() {
 float limita(int indice, float valore) {
     const auto& s = specifiche()[static_cast<std::size_t>(indice)];
     float v = std::clamp(valore, s.minimo, s.massimo);
-    if (s.tipo != TipoParametro::Continuo) v = std::round(v);
+    if (s.tipo != TipoParametro::Continuo) return std::round(v);
+    // Cinque cifre significative: il passaggio per il valore normalizzato in float
+    // (host, Set di Live) riporta 10 ms a 9,99999 ms; così salva e richiama è esatto.
+    if (v != 0.0f && std::isfinite(v)) {
+        const double q = std::pow(10.0, std::floor(std::log10(std::abs(double(v)))) - 4.0);
+        v = std::clamp(float(std::round(double(v) / q) * q), s.minimo, s.massimo);
+    }
     return v;
 }
 
