@@ -21,12 +21,50 @@ bool estensioneAccettata(const juce::String& percorso) {
 
 // --- Traiettorie ---
 
-Traiettorie::Traiettorie(ProcessoreRisintesi& p) : p_(p) { startTimerHz(30); }
+Traiettorie::Traiettorie(ProcessoreRisintesi& p) : p_(p), modello_(p.motore().modello()) { startTimerHz(30); }
 
 float Traiettorie::xDaTempo(double t) const {
     if (!modello_ || modello_->analisi.durata() <= 0) return 0.0f;
     const auto& a = modello_->analisi;
     return float((t - a.t0) / a.durata() * getWidth());
+}
+
+double Traiettorie::tempoDaX(float x) const {
+    if (!modello_) return 0.0;
+    const auto& a = modello_->analisi;
+    return a.t0 + double(juce::jlimit(0.0f, float(getWidth()), x)) / std::max(1, getWidth()) * a.durata();
+}
+
+namespace {
+double frequenzaDaY(float y, int altezza) {
+    const double q = 1.0 - double(juce::jlimit(0.0f, float(altezza), y)) / std::max(1, altezza);
+    return F_MIN * std::pow(F_MAX / F_MIN, q);
+}
+} // namespace
+
+void Traiettorie::mouseDown(const juce::MouseEvent& e) {
+    if (!modello_) return;
+    trascina_ = true;
+    selezione_ = juce::Rectangle<float>(e.position, e.position);
+}
+
+void Traiettorie::mouseDrag(const juce::MouseEvent& e) {
+    if (!trascina_) return;
+    selezione_ = juce::Rectangle<float>(e.mouseDownPosition, e.position).getIntersection(getLocalBounds().toFloat());
+    repaint();
+}
+
+void Traiettorie::mouseUp(const juce::MouseEvent&) {
+    if (!trascina_) return;
+    trascina_ = false;
+    if (selezione_.getWidth() < 4.0f || selezione_.getHeight() < 4.0f) {
+        selezione_ = {};
+        repaint();
+        return;
+    }
+    if (onSelezione)
+        onSelezione(tempoDaX(selezione_.getX()), tempoDaX(selezione_.getRight()),
+                    frequenzaDaY(selezione_.getBottom(), getHeight()), frequenzaDaY(selezione_.getY(), getHeight()));
 }
 
 void Traiettorie::ridisegnaImmagine() {
@@ -79,6 +117,7 @@ void Traiettorie::timerCallback() {
         if (m != modello_) {
             modello_ = std::move(m);
             immagineValida_ = false;
+            selezione_ = {};
         }
     }
     repaint();
@@ -87,11 +126,26 @@ void Traiettorie::timerCallback() {
 void Traiettorie::paint(juce::Graphics& g) {
     if (!immagineValida_) ridisegnaImmagine();
     g.drawImageAt(immagine_, 0, 0);
+    const double avanzamento = p_.avanzamentoAnalisi();
+    if (avanzamento >= 0.0) {
+        g.setColour(ACCENTO);
+        g.setFont(13.0f);
+        g.drawText(juce::String::fromUTF8("Analisi in corso… ") + juce::String(int(avanzamento * 100)) + "%" +
+                       (modello_ ? juce::String::fromUTF8(" — si sente quella di prima") : juce::String()),
+                   getLocalBounds().reduced(6).removeFromTop(18), juce::Justification::right);
+        g.fillRect(0.0f, float(getHeight() - 3), float(getWidth() * avanzamento), 3.0f);
+    }
     if (!modello_) {
         g.setColour(TESTO.withAlpha(0.6f));
-        g.drawText(juce::String::fromUTF8("Trascina qui un'analisi .sdif (o una sessione, una sorgente, un'accordatura)"),
+        g.drawText(juce::String::fromUTF8("Trascina qui un WAV da analizzare, o un'analisi .sdif (anche sessioni e accordature)"),
                    getLocalBounds(), juce::Justification::centred);
         return;
+    }
+    if (!selezione_.isEmpty()) {
+        g.setColour(ACCENTO.withAlpha(0.15f));
+        g.fillRect(selezione_);
+        g.setColour(ACCENTO);
+        g.drawRect(selezione_, 1.0f);
     }
     // Regione ciclica (frazioni della durata dell'analisi).
     if (p_.parametro(ris::P_CICLO)->getValue() > 0.5f) {
@@ -115,10 +169,168 @@ void Traiettorie::paint(juce::Graphics& g) {
     }
 }
 
+// --- Pannello dell'analisi ---
+
+PannelloAnalisi::PannelloAnalisi(ProcessoreRisintesi& p) : p_(p) {
+    for (auto* b : {&analizza_, &rianalizza_, &annulla_, &tutto_, &predefiniti_, &salva_}) addAndMakeVisible(*b);
+    analizza_.setTooltip(juce::String::fromUTF8("Sceglie un WAV e lo analizza con le opzioni qui sotto"));
+    rianalizza_.setTooltip(juce::String::fromUTF8("Rianalizza la sorgente con le opzioni qui sotto"));
+    tutto_.setTooltip(juce::String::fromUTF8("Torna a tutto il file e a tutta la banda (inizio, fine, banda)"));
+    salva_.setTooltip(juce::String::fromUTF8("L'analisi è già nello stato del Set; questo la scrive anche come file"));
+    analizza_.onClick = [this] {
+        if (onAnalizza) onAnalizza();
+    };
+    rianalizza_.onClick = [this] { avviso(juce::String::fromUTF8(p_.rianalizza().c_str())); };
+    annulla_.onClick = [this] { p_.annullaAnalisi(); };
+    tutto_.onClick = [this] {
+        ris::OpzioniAnalisi op = p_.opzioniAnalisi();
+        const ris::OpzioniAnalisi predefinite;
+        op.inizio = predefinite.inizio;
+        op.fine = predefinite.fine;
+        op.bandaMin = predefinite.bandaMin;
+        op.bandaMax = predefinite.bandaMax;
+        p_.impostaOpzioniAnalisi(op);
+        avviso(juce::String::fromUTF8("tutto il file e tutta la banda: premi Rianalizza"));
+    };
+    predefiniti_.onClick = [this] {
+        p_.impostaOpzioniAnalisi(ris::OpzioniAnalisi{});
+        avviso(juce::String::fromUTF8("valori predefiniti della CLI: premi Rianalizza"));
+    };
+    salva_.onClick = [this] { avviso(juce::String::fromUTF8(p_.salvaAnalisiAccanto().c_str())); };
+    addChildComponent(barra_);
+    barra_.setPercentageDisplay(true);
+    annulla_.setEnabled(false);
+    avviso_.setFont(juce::FontOptions(13.0f));
+    addAndMakeVisible(avviso_);
+    avviso(juce::String::fromUTF8("Trascina un rettangolo sul grafico per scegliere intervallo e banda, poi Rianalizza."));
+
+    for (const auto& d : ris::descrizioneOpzioni()) {
+        Riga r;
+        r.nome = d.nome;
+        const juce::String unita = d.unita.empty() ? juce::String() : " (" + juce::String::fromUTF8(d.unita.c_str()) + ")";
+        r.etichetta = std::make_unique<juce::Label>(juce::String(), juce::String::fromUTF8(d.etichetta.c_str()) + unita);
+        const juce::String aiuto = "--" + juce::String(d.nome) + ": " + juce::String::fromUTF8(d.aiuto.c_str());
+        r.etichetta->setTooltip(aiuto);
+        contenuto_.addAndMakeVisible(*r.etichetta);
+        const std::size_t indice = righe_.size();
+        if (!d.scelte.empty()) {
+            r.scelta = std::make_unique<juce::ComboBox>();
+            for (std::size_t k = 0; k < d.scelte.size(); ++k)
+                r.scelta->addItem(juce::String::fromUTF8(d.scelte[k].c_str()), int(k) + 1);
+            r.scelta->setTooltip(aiuto);
+            r.scelta->onChange = [this, indice] { conferma(indice); };
+            contenuto_.addAndMakeVisible(*r.scelta);
+        } else {
+            r.testo = std::make_unique<juce::TextEditor>();
+            r.testo->setTooltip(aiuto);
+            if (d.facoltativo) r.testo->setTextToShowWhenEmpty("automatico", TESTO.withAlpha(0.4f));
+            r.testo->onReturnKey = [this, indice] { conferma(indice); };
+            r.testo->onFocusLost = [this, indice] { conferma(indice); };
+            contenuto_.addAndMakeVisible(*r.testo);
+        }
+        righe_.push_back(std::move(r));
+    }
+    vista_.setViewedComponent(&contenuto_, false);
+    vista_.setScrollBarsShown(true, false);
+    addAndMakeVisible(vista_);
+    aggiornaValori();
+    startTimerHz(15);
+}
+
+void PannelloAnalisi::avviso(const juce::String& testo, bool errore) {
+    avviso_.setText(testo, juce::dontSendNotification);
+    avviso_.setColour(juce::Label::textColourId, errore ? ERRORE : TESTO);
+}
+
+void PannelloAnalisi::conferma(std::size_t indice) {
+    Riga& r = righe_[indice];
+    const std::string valore = r.scelta ? r.scelta->getText().toStdString() : r.testo->getText().trim().toStdString();
+    const std::string errore = p_.impostaOpzioneAnalisi(r.nome, valore);
+    if (!errore.empty()) {
+        avviso(juce::String::fromUTF8(errore.c_str()), true);
+        if (r.testo) r.testo->setColour(juce::TextEditor::outlineColourId, ERRORE);
+        return;
+    }
+    if (r.testo) r.testo->removeColour(juce::TextEditor::outlineColourId);
+}
+
+void PannelloAnalisi::aggiornaValori() {
+    versione_ = p_.versione();
+    const ris::OpzioniAnalisi op = p_.opzioniAnalisi();
+    for (auto& r : righe_) {
+        const juce::String v = juce::String::fromUTF8(ris::opzioneComeTesto(op, r.nome).c_str());
+        if (r.scelta) {
+            if (r.scelta->getText() != v) r.scelta->setText(v, juce::dontSendNotification);
+        } else if (!r.testo->hasKeyboardFocus(true) && r.testo->getText() != v) {
+            r.testo->setText(v, false);
+        }
+    }
+}
+
+void PannelloAnalisi::timerCallback() {
+    const double a = p_.avanzamentoAnalisi();
+    const bool inCorso = a >= 0.0;
+    avanzamento_ = inCorso ? a : 0.0;
+    barra_.setVisible(inCorso);
+    annulla_.setEnabled(inCorso);
+    if (p_.versione() != versione_) {
+        aggiornaValori();
+        const std::string m = p_.ultimoMessaggio();
+        if (m.rfind("analisi", 0) == 0) avviso(juce::String::fromUTF8(m.c_str()), m.find("non riuscita") != std::string::npos);
+    }
+}
+
+void PannelloAnalisi::paint(juce::Graphics& g) { g.fillAll(SFONDO); }
+
+void PannelloAnalisi::resized() {
+    auto r = getLocalBounds().reduced(6);
+    auto pulsanti = r.removeFromTop(26);
+    for (auto* b : {&analizza_, &rianalizza_, &annulla_, &tutto_, &predefiniti_})
+        b->setBounds(pulsanti.removeFromLeft(b == &predefiniti_ ? 130 : 100).reduced(2, 0));
+    salva_.setBounds(pulsanti.removeFromLeft(240).reduced(2, 0));
+    barra_.setBounds(pulsanti.reduced(2, 2));
+    r.removeFromTop(4);
+    avviso_.setBounds(r.removeFromTop(20));
+    r.removeFromTop(4);
+    vista_.setBounds(r);
+    // Righe in colonne da 300 px.
+    const int larghezza = std::max(300, vista_.getWidth() - vista_.getScrollBarThickness());
+    const int colonne = std::max(1, larghezza / 300);
+    const int perColonna = int((righe_.size() + std::size_t(colonne) - 1) / std::size_t(colonne));
+    const int alto = 24, largCol = larghezza / colonne;
+    contenuto_.setSize(larghezza, perColonna * alto + 4);
+    for (std::size_t i = 0; i < righe_.size(); ++i) {
+        const int c = int(i) / perColonna, k = int(i) % perColonna;
+        juce::Rectangle<int> cella(c * largCol, k * alto, largCol, alto);
+        cella = cella.reduced(4, 1);
+        righe_[i].etichetta->setBounds(cella.removeFromLeft(cella.getWidth() * 55 / 100));
+        if (righe_[i].scelta) righe_[i].scelta->setBounds(cella);
+        else righe_[i].testo->setBounds(cella);
+    }
+}
+
 // --- Editor ---
 
-EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p) : juce::AudioProcessorEditor(p), p_(p), traiettorie_(p) {
-    for (auto* b : {&analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_}) addAndMakeVisible(*b);
+EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
+    : juce::AudioProcessorEditor(p), p_(p), traiettorie_(p), pannelloAnalisi_(p) {
+    for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_})
+        addAndMakeVisible(*b);
+    analizza_.setTooltip(juce::String::fromUTF8("Analizza un WAV qui, in background: le opzioni sono nella scheda Analisi"));
+    analizza_.onClick = [this] { scegliWavDaAnalizzare(); };
+    pannelloAnalisi_.onAnalizza = [this] { scegliWavDaAnalizzare(); };
+    traiettorie_.onSelezione = [this](double t0, double t1, double f0, double f1) {
+        ris::OpzioniAnalisi op = p_.opzioniAnalisi();
+        op.inizio = std::max(0.0, std::round(t0 * 1000.0) / 1000.0);
+        op.fine = std::round(t1 * 1000.0) / 1000.0;
+        op.bandaMin = std::round(f0);
+        op.bandaMax = std::round(f1);
+        p_.impostaOpzioniAnalisi(op);
+        pannelloAnalisi_.aggiornaValori();
+        pannelloAnalisi_.avviso(juce::String::fromUTF8("intervallo ") + juce::String(op.inizio, 3) + "-" + juce::String(op.fine, 3) +
+                                " s, banda " + juce::String(int(op.bandaMin)) + "-" + juce::String(int(op.bandaMax)) +
+                                " Hz: premi Rianalizza");
+        schede_.setCurrentTabIndex(1);
+    };
     analisi_.setTooltip("File .sdif prodotto da risintesi analizza");
     analisi_.onClick = [this] { scegliFile("Analisi", "*.sdif", [this](const juce::File& f) { p_.caricaAnalisi(f); }); };
     sorgente_.onClick = [this] { scegliFile("Sorgente", "*.wav;*.wave", [this](const juce::File& f) { p_.caricaSorgente(f); }); };
@@ -158,7 +370,11 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p) : juce::AudioProcessorE
     addAndMakeVisible(traiettorie_);
 
     parametri_ = std::make_unique<juce::GenericAudioProcessorEditor>(p);
-    addAndMakeVisible(*parametri_);
+    schede_.addTab("Parametri", SFONDO, parametri_.get(), false);
+    schede_.addTab("Analisi", SFONDO, &pannelloAnalisi_, false);
+    schede_.setTabBarDepth(26);
+    schede_.setComponentID("schede");
+    addAndMakeVisible(schede_);
 
     setResizable(true, true);
     setResizeLimits(760, 560, 2400, 1800);
@@ -180,8 +396,9 @@ void EditorRisintesi::paint(juce::Graphics& g) {
 void EditorRisintesi::resized() {
     auto r = getLocalBounds().reduced(8);
     auto riga = r.removeFromTop(28);
-    for (auto* b : {&analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_}) {
-        b->setBounds(riga.removeFromLeft(b == &dodiciTet_ ? 60 : 128).reduced(2, 0));
+    const int larga = (riga.getWidth() - 60) / 7;
+    for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_}) {
+        b->setBounds(riga.removeFromLeft(b == &dodiciTet_ ? 60 : larga).reduced(2, 0));
     }
     r.removeFromTop(6);
     auto varianti = r.removeFromTop(26);
@@ -196,7 +413,13 @@ void EditorRisintesi::resized() {
     alto.removeFromRight(6);
     traiettorie_.setBounds(alto);
     r.removeFromTop(6);
-    parametri_->setBounds(r);
+    schede_.setBounds(r);
+}
+
+void EditorRisintesi::scegliWavDaAnalizzare() {
+    scegliFile(juce::String::fromUTF8("WAV da analizzare"), "*.wav;*.wave", [this](const juce::File& f) {
+        pannelloAnalisi_.avviso(juce::String::fromUTF8(p_.analizza(f).c_str()));
+    });
 }
 
 bool EditorRisintesi::isInterestedInFileDrag(const juce::StringArray& files) {
@@ -218,7 +441,20 @@ void EditorRisintesi::filesDropped(const juce::StringArray& files, int, int) {
         for (const auto& f : files)
             if (juce::File(f).getFileExtension().equalsIgnoreCase(est)) ordinati.add(f);
     }
-    for (const auto& f : ordinati) p_.caricaFile(juce::File(f));
+    // Un WAV senza un'analisi .sdif insieme si analizza qui; con l'.sdif è la sua sorgente.
+    bool conSdif = false;
+    for (const auto& f : files) conSdif = conSdif || f.endsWithIgnoreCase(".sdif");
+    bool analizzato = false;
+    for (const auto& f : ordinati) {
+        const juce::File file(f);
+        const auto est = file.getFileExtension().toLowerCase();
+        if (!conSdif && (est == ".wav" || est == ".wave")) {
+            if (!analizzato) pannelloAnalisi_.avviso(juce::String::fromUTF8(p_.analizza(file).c_str()));
+            analizzato = true; // uno solo: un secondo WAV annullerebbe il primo
+            continue;
+        }
+        p_.caricaFile(file);
+    }
     repaint();
 }
 
@@ -251,8 +487,10 @@ void EditorRisintesi::aggiornaStato() {
     const ris::RapportoDipendenze r = p_.rapporto();
     juce::String t;
     auto riga = [&t](const std::string& x) { t << juce::String::fromUTF8(x.c_str()) << "\n"; };
-    riga("analisi: " + (r.analisiDisponibile ? (s.analisi.nome.empty() ? std::string("(senza nome)") : s.analisi.nome) +
-                                                   " — " + r.analisiDa
+    const std::string nomeAnalisi = !s.analisi.nome.empty() ? s.analisi.nome
+                                    : s.opzioniAnalisi.empty() ? std::string("(senza nome)")
+                                                               : "fatta qui da " + s.sorgente.nome;
+    riga("analisi: " + (r.analisiDisponibile ? nomeAnalisi + " — " + r.analisiDa
                                              : std::string(s.analisi.vuota() && s.analisiDati.empty() ? "nessuna" : "MANCANTE")));
     riga("sorgente: " + (s.sorgente.vuota() ? std::string("nessuna")
                          : r.sorgenteDisponibile ? s.sorgente.nome + " — " + r.sorgenteDa

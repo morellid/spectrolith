@@ -6,25 +6,72 @@
 #include "Processore.h"
 
 #include <array>
+#include <functional>
+#include <string>
+#include <vector>
 #include <memory>
 
 // Traiettorie delle parziali (tempo × frequenza logaritmica), regione ciclica e
 // posizione delle testine delle voci attive.
+// Trascinando un rettangolo si scelgono intervallo e banda della prossima analisi.
 class Traiettorie : public juce::Component, private juce::Timer {
 public:
     explicit Traiettorie(ProcessoreRisintesi& p);
     void paint(juce::Graphics& g) override;
     void resized() override { immagineValida_ = false; }
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+
+    // Secondi dall'inizio del file e Hz del rettangolo trascinato.
+    std::function<void(double inizio, double fine, double fMin, double fMax)> onSelezione;
 
 private:
     void timerCallback() override;
     void ridisegnaImmagine();
     float xDaTempo(double t) const;
+    double tempoDaX(float x) const;
 
     ProcessoreRisintesi& p_;
     std::shared_ptr<const ris::Modello> modello_;
     juce::Image immagine_;
     bool immagineValida_ = false;
+    int versione_ = -1;
+    juce::Rectangle<float> selezione_;
+    bool trascina_ = false;
+};
+
+// Opzioni dell'analisi con gli stessi nomi e valori predefiniti della CLI,
+// avanzamento, annullamento e rianalisi.
+class PannelloAnalisi : public juce::Component, private juce::Timer {
+public:
+    explicit PannelloAnalisi(ProcessoreRisintesi& p);
+    void resized() override;
+    void paint(juce::Graphics& g) override;
+    void avviso(const juce::String& testo, bool errore = false);
+    void aggiornaValori();
+    std::function<void()> onAnalizza; // l'editor apre la scelta del WAV
+
+private:
+    void timerCallback() override;
+    void conferma(std::size_t indice);
+
+    struct Riga {
+        std::string nome;
+        std::unique_ptr<juce::Label> etichetta;
+        std::unique_ptr<juce::TextEditor> testo;
+        std::unique_ptr<juce::ComboBox> scelta;
+    };
+    ProcessoreRisintesi& p_;
+    juce::TextButton analizza_{juce::String::fromUTF8("Analizza…")}, rianalizza_{"Rianalizza"}, annulla_{"Annulla"},
+        tutto_{"Tutto il file"}, predefiniti_{"Valori predefiniti"},
+        salva_{juce::String::fromUTF8("Salva .sdif accanto alla sorgente")};
+    double avanzamento_ = 0.0;
+    juce::ProgressBar barra_{avanzamento_};
+    juce::Label avviso_;
+    juce::Component contenuto_;
+    juce::Viewport vista_;
+    std::vector<Riga> righe_;
     int versione_ = -1;
 };
 
@@ -48,15 +95,20 @@ private:
                     bool cartella = false, bool salva = false);
 
     ProcessoreRisintesi& p_;
-    juce::TextButton analisi_{"Analisi…"}, sorgente_{"Sorgente…"}, accordatura_{"Accordatura…"},
-        dodiciTet_{"12-TET"}, sessione_{"Apri sessione…"}, esporta_{"Esporta sessione…"},
-        cartella_{"Cartella progetto…"};
+    void scegliWavDaAnalizzare();
+
+    juce::TextButton analizza_{juce::String::fromUTF8("Analizza…")}, analisi_{juce::String::fromUTF8("Apri analisi…")},
+        sorgente_{juce::String::fromUTF8("Sorgente…")}, accordatura_{juce::String::fromUTF8("Accordatura…")},
+        dodiciTet_{"12-TET"}, sessione_{juce::String::fromUTF8("Apri sessione…")},
+        esporta_{juce::String::fromUTF8("Esporta sessione…")}, cartella_{juce::String::fromUTF8("Cartella progetto…")};
     std::array<juce::TextButton, ris::N_VARIANTI> richiama_, salva_;
     juce::Label etichettaVarianti_{{}, "Varianti"};
     juce::TextEditor stato_;
     juce::Label contatori_;
     Traiettorie traiettorie_;
     std::unique_ptr<juce::GenericAudioProcessorEditor> parametri_;
+    PannelloAnalisi pannelloAnalisi_;
+    juce::TabbedComponent schede_{juce::TabbedButtonBar::TabsAtTop};
     std::unique_ptr<juce::FileChooser> scelta_;
     bool trascinamento_ = false;
     int versione_ = -1;

@@ -656,6 +656,34 @@ TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
     CHECK(p.sessioneCorrente().sorgente.nome == "due toni.wav");
 }
 
+TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anche durante un'analisi") {
+    CartellaTemporanea tmp;
+    ProcessoreRisintesi p;
+    p.analizza(wavDueToni(tmp.dir));
+    REQUIRE(p.attendiAnalisi(30000));
+    p.impostaOpzioneAnalisi("banda-min", "300");
+    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
+    REQUIRE(e != nullptr);
+    e->setSize(1100, 820);
+    const juce::Image immagine = e->createComponentSnapshot(e->getLocalBounds());
+    CHECK(immagine.getWidth() == 1100);
+    // Con RISINTESI_SCHERMATA=cartella salva le schermate, per controllarle a occhio.
+    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+    auto salva = [&](const juce::Image& im, const char* nome) {
+        if (cartella.isEmpty()) return;
+        juce::FileOutputStream out(juce::File(cartella).getChildFile(nome));
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(im, out);
+    };
+    salva(immagine, "editor-parametri.png");
+    if (auto* schede = e->findChildWithID("schede")) {
+        if (auto* t = dynamic_cast<juce::TabbedComponent*>(schede)) t->setCurrentTabIndex(1);
+    }
+    salva(e->createComponentSnapshot(e->getLocalBounds()), "editor-analisi.png");
+    e.reset();
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI juce;
     doctest::Context c(argc, argv);
