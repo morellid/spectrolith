@@ -1,0 +1,7 @@
+add_executable(risintesi-render main.cpp)
+target_link_libraries(risintesi-render PRIVATE risintesi_motore nlohmann_json::nlohmann_json)
+if(MSVC)
+  target_compile_options(risintesi-render PRIVATE /W4)
+else()
+  target_compile_options(risintesi-render PRIVATE -Wall -Wextra)
+endif()

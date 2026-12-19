@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.22)
+project(Risintesi VERSION 0.1.0 LANGUAGES C CXX)
+
+# Motore e CLI di render non dipendono da JUCE. Il plugin si attiva con
+# RISINTESI_PLUGIN=ON e scarica JUCE alla configurazione.
+option(RISINTESI_PLUGIN "Compila il plugin VST3/AU con JUCE" OFF)
+option(RISINTESI_TEST "Compila i test C++" ON)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+  set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
+endif()
+if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
+endif()
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
+include(FetchContent)
+FetchContent_Declare(nlohmann_json
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+FetchContent_MakeAvailable(nlohmann_json)
+
+add_subdirectory(motore)
+add_subdirectory(render)
+
+if(RISINTESI_TEST)
+  enable_testing()
+  FetchContent_Declare(doctest
+    URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
+    URL_HASH SHA256=bed0a592eb3a63e0454e66e8f0ae81a568cca800a893f61cc8161c26dd9e6219)
+  set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(doctest)
+  add_subdirectory(test)
+endif()
+
+if(RISINTESI_PLUGIN)
+  add_subdirectory(plugin)
+endif()
