@@ -1,6 +1,7 @@
 // risintesi-render: crea sessioni, verifica dipendenze e produce render offline
 // con lo stesso motore del plugin. Vedi README.md per gli esempi.
 
+#include "risintesi/analizzatore.h"
 #include "risintesi/motore.h"
 #include "risintesi/sessione.h"
 #include "risintesi/wav.h"
@@ -8,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -33,6 +35,13 @@ void uso() {
                    [--rapporto RAPPORTO.json] [--salva-sessione SESSIONE.json]
   risintesi-render verifica --sessione SESSIONE.json [--radice CARTELLA]...
   risintesi-render parametri
+  risintesi-render analizza SORGENTE.wav [-o FILE.sdif] [--canale auto|L|R|somma|LR] [--inizio S] [--fine S]
+                   [--banda MIN_HZ MAX_HZ] [--finestra-ms 85] [--passo-ms MS] [--tipo-finestra blackmanharris|hann]
+                   [--zero-padding 2] [--soglia-db -80] [--dinamica-db 60] [--separazione-hz 0]
+                   [--tolleranza-cent 50] [--durata-minima-ms 50] [--capacita 128] [--riferimento-hz 0]
+                   [--bande-per-ottava 3] [--eventi-salita-db 12] [--eventi-soglia-db -40]
+                   [--eventi-distanza-ms 50] [--eventi-coda-db 30] [--pausa-db -40] [--pausa-minima-ms 200]
+                   Stesse opzioni e valori predefiniti di `uv run risintesi analizza` (vedi README).
 )";
 }
 
@@ -40,6 +49,7 @@ struct Argomenti {
     std::string comando;
     std::multimap<std::string, std::string> valori;
     std::vector<std::string> interruttori;
+    std::vector<std::string> posizionali;
     bool ha(const std::string& k) const {
         return valori.count(k) > 0 || std::find(interruttori.begin(), interruttori.end(), k) != interruttori.end();
     }
@@ -59,16 +69,20 @@ Argomenti analizzaArgomenti(int argc, char** argv) {
     Argomenti a;
     if (argc < 2) return a;
     a.comando = argv[1];
-    static const std::vector<std::string> senzaValore = {"--stem", "--non-incorporare"};
+    static const std::vector<std::string> senzaValore = {"--stem", "--non-incorporare", "--png"};
     for (int i = 2; i < argc; ++i) {
         const std::string k = argv[i];
         if (std::find(senzaValore.begin(), senzaValore.end(), k) != senzaValore.end()) {
             a.interruttori.push_back(k);
-        } else if (k == "--variante" && i + 2 < argc) {
+        } else if ((k == "--variante" || k == "--banda") && i + 2 < argc) {
             a.valori.emplace(k, std::string(argv[i + 1]) + " " + argv[i + 2]);
             i += 2;
+        } else if (k == "-o" && i + 1 < argc) {
+            a.valori.emplace("--uscita", argv[++i]);
         } else if (k.rfind("--", 0) == 0 && i + 1 < argc) {
             a.valori.emplace(k, argv[++i]);
+        } else if (k.rfind("-", 0) != 0) {
+            a.posizionali.push_back(k);
         } else {
             throw std::runtime_error("argomento non riconosciuto: " + k);
         }
@@ -358,6 +372,69 @@ int comandoParametri() {
     return 0;
 }
 
+int comandoAnalizza(const Argomenti& a) {
+    if (a.posizionali.size() != 1) throw std::runtime_error("serve un file sorgente .wav");
+    if (a.ha("--png")) throw std::runtime_error("il grafico PNG lo disegna il Python: uv run risintesi grafico FILE.sdif");
+    OpzioniAnalisi op;
+    std::vector<std::string> usate = {"--uscita"};
+    if (a.ha("--banda")) {
+        const std::string b = a.uno("--banda");
+        const std::size_t spazio = b.find(' ');
+        impostaOpzione(op, "banda-min", b.substr(0, spazio));
+        impostaOpzione(op, "banda-max", b.substr(spazio + 1));
+        usate.push_back("--banda");
+    }
+    for (const auto& d : descrizioneOpzioni()) {
+        const std::string chiave = "--" + d.nome;
+        if (d.nome == "banda-min" || d.nome == "banda-max" || !a.ha(chiave)) continue;
+        impostaOpzione(op, d.nome, a.uno(chiave));
+        usate.push_back(chiave);
+    }
+    for (const auto& [k, v] : a.valori)
+        if (std::find(usate.begin(), usate.end(), k) == usate.end()) throw std::runtime_error("opzione sconosciuta: " + k);
+    const std::string sorgente = a.posizionali[0];
+    std::string uscita = a.uno("--uscita");
+    if (uscita.empty()) uscita = percorsoUtf8(percorsoFs(sorgente).replace_extension(".sdif"));
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const Analisi r = analizzaFile(sorgente, op);
+    const double secondi = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    scriviFileSdif(uscita, r);
+    std::cout << "scritto " << uscita << "\n";
+
+    int inclusi = 0, esclusi = 0;
+    std::vector<const Parziale*> forti;
+    for (const auto& p : r.parziali) {
+        (p.esclusa ? esclusi : inclusi)++;
+        if (!p.esclusa) forti.push_back(&p);
+    }
+    auto energia = [](const Parziale* p) {
+        double e = 0.0;
+        for (float x : p->amp) e += double(x) * x;
+        return e;
+    };
+    std::stable_sort(forti.begin(), forti.end(), [&](const Parziale* x, const Parziale* y) { return energia(x) > energia(y); });
+    char riga[256];
+    std::snprintf(riga, sizeof riga, "canale %s, %d flusso/i, %d frame ogni %.2f ms\n", r.metaTesto("canale").c_str(),
+                  r.canali, r.nFrame, r.passo * 1000);
+    std::cout << riga;
+    std::snprintf(riga, sizeof riga, "intervallo %.3f-%.3f s dall'inizio del file\n", r.t0, r.fine());
+    std::cout << riga;
+    std::cout << "parziali " << inclusi << ", esclusi per capacità " << esclusi << "\n";
+    if (!forti.empty()) {
+        std::cout << "parziali più energetici (Hz mediani): ";
+        for (std::size_t i = 0; i < forti.size() && i < 8; ++i) {
+            std::snprintf(riga, sizeof riga, "%s%.1f", i ? ", " : "", double(forti[i]->freqMediana));
+            std::cout << riga;
+        }
+        std::cout << "\n";
+    }
+    std::cout << "bande di rumore " << r.nBande() << ", eventi " << r.eventi.size() << ", pause " << r.pause.size() << "\n";
+    std::snprintf(riga, sizeof riga, "tempo d'analisi %.3f s\n", secondi);
+    std::cout << riga;
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -367,6 +444,7 @@ int main(int argc, char** argv) {
         if (a.comando == "render") return comandoRender(a);
         if (a.comando == "verifica") return comandoVerifica(a);
         if (a.comando == "parametri") return comandoParametri();
+        if (a.comando == "analizza") return comandoAnalizza(a);
         uso();
         return a.comando.empty() || a.comando == "--aiuto" || a.comando == "-h" ? 0 : 1;
     } catch (const std::exception& e) {
