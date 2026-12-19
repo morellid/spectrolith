@@ -8,7 +8,7 @@ Le parti sono quattro:
 | --- | --- | --- |
 | Analizzatore | [analisi/](analisi/), Python | Legge un WAV, trova e segue i parziali, misura il residuo rumoroso, gli eventi e le pause. Scrive un file `.sdif`. Fuori tempo reale. |
 | Motore | [motore/](motore/), C++17 senza dipendenze audio | Risintesi additiva in tempo reale: lettura, gruppi di parziali, spettro, intonazione, inviluppi, pulsazione, modulazioni. Lo usano il plugin e la CLI. |
-| Plugin | [plugin/](plugin/), JUCE | Strumento VST3 (macOS e Windows) e AU (macOS) per Live 12. |
+| Plugin | [plugin/](plugin/), JUCE | Strumento VST3 (macOS e Windows) e AU (macOS) per Live 12, più un'app Standalone che si usa senza Live. |
 | CLI di render | [render/](render/) | Suona una sessione con una partitura e scrive WAV a 48 kHz/24 bit, anche separati per componente. Serve ai test e all'export senza Live. |
 
 ```
@@ -41,7 +41,7 @@ Serve macOS 11 o successivo, con Apple Silicon o Intel: il plugin è un binario 
    cmake --build build -j8
    ```
 
-   La prima configurazione scarica JUCE 8.0.9, circa 100 MB, con git. Con `RISINTESI_COPIA_PLUGIN=ON` il VST3 va in `~/Library/Audio/Plug-Ins/VST3/` e l'AU in `~/Library/Audio/Plug-Ins/Components/`.
+   La prima configurazione scarica JUCE 8.0.9, circa 100 MB, con git. Con `RISINTESI_COPIA_PLUGIN=ON` il VST3 va in `~/Library/Audio/Plug-Ins/VST3/` e l'AU in `~/Library/Audio/Plug-Ins/Components/`. L'app Standalone è in `build/plugin/Risintesi_artefacts/Release/Standalone/Risintesi.app`: trascinala in *Applicazioni*.
 
 4. Prepara l'analizzatore:
 
@@ -56,7 +56,7 @@ Serve macOS 11 o successivo, con Apple Silicon o Intel: il plugin è un binario 
 Il plugin non è firmato né notarizzato: firma e notarizzazione sono fuori dal lavoro attuale. Se lo compili sul tuo Mac non serve altro. Se invece scarichi il pacchetto `risintesi-macos` dalla CI (scheda *Actions* della PR, sezione *Artifacts*), macOS lo mette in quarantena e Live non lo carica. Togli la quarantena dopo averlo copiato:
 
 ```bash
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Risintesi.vst3 ~/Library/Audio/Plug-Ins/Components/Risintesi.component
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Risintesi.vst3 ~/Library/Audio/Plug-Ins/Components/Risintesi.component /Applications/Risintesi.app
 ```
 
 Fallo solo per file che vengono da questo repository.
@@ -77,17 +77,17 @@ Fallo solo per file che vengono da questo repository.
    cmake --build build --config Release --parallel
    ```
 
-3. Copia `build\plugin\Risintesi_artefacts\Release\VST3\Risintesi.vst3` in `C:\Program Files\Common Files\VST3\`. Serve un prompt da amministratore. In alternativa compila con `-DRISINTESI_COPIA_PLUGIN=ON` da un prompt da amministratore.
+3. Copia `build\plugin\Risintesi_artefacts\Release\VST3\Risintesi.vst3` in `C:\Program Files\Common Files\VST3\`. Serve un prompt da amministratore. In alternativa compila con `-DRISINTESI_COPIA_PLUGIN=ON` da un prompt da amministratore. L'app Standalone è `build\plugin\Risintesi_artefacts\Release\Standalone\Risintesi.exe`: si avvia da dove si trova.
 4. Prepara l'analizzatore: `cd analisi; uv sync`.
 5. In Live 12 apri *Settings → Plug-Ins*, attiva *Use VST3 Plug-In System Folder* e fai *Rescan*.
 
-Su Windows c'è solo il VST3: AU è un formato Apple. Il plugin non è firmato. Se scarichi il pacchetto `risintesi-windows` dalla CI, sblocca i file prima di copiarli:
+Su Windows ci sono il VST3 e l'app Standalone: AU è un formato Apple. Il plugin non è firmato. Se scarichi il pacchetto `risintesi-windows` dalla CI, sblocca i file prima di copiarli:
 
 ```powershell
 Get-ChildItem -Recurse .\risintesi-windows | Unblock-File
 ```
 
-In alternativa apri *Proprietà* del file zip e spunta *Annulla blocco*. SmartScreen può avvisare al primo avvio della CLI: *Ulteriori informazioni → Esegui comunque*.
+In alternativa apri *Proprietà* del file zip e spunta *Annulla blocco*. SmartScreen può avvisare al primo avvio dell'app o della CLI: *Ulteriori informazioni → Esegui comunque*.
 
 ## Analizzare una sorgente
 
@@ -168,6 +168,30 @@ Tutte le uscite hanno lo stesso tempo, campione per campione. La principale è l
 
 Riaprendo il Set su un'altra macchina basta impostare lì la cartella progetto. Una sorgente spostata o rinominata nelle maiuscole si ritrova per nome e SHA-256. Quello che manca compare in rosso e il resto suona lo stesso. Le automazioni e le assegnazioni MIDI e Macro le salva Live nel Set, come per ogni plugin.
 
+## Usare l'app Standalone
+
+L'app è lo stesso strumento senza Live: stessa interfaccia, stessi parametri, stesso motore. Serve per provare analisi, accordature e varianti con una tastiera MIDI collegata al computer.
+
+1. Apri l'app e premi *Options → Audio/MIDI Settings…*. Scegli la scheda audio, la frequenza di 48 kHz e l'ingresso MIDI della tastiera.
+2. Carica analisi, sorgente e accordatura come nel plugin, con i pulsanti o trascinando i file.
+3. Le uscite usano i canali della scheda in quest'ordine:
+   - 1-2: principale;
+   - 3-4: tonale;
+   - 5-6: rumore;
+   - 7-8: pedale;
+   - 9-10: originale.
+
+   Con una scheda a due canali si sente solo la principale.
+
+Senza un host mancano alcune funzioni:
+
+| Funziona | Non funziona, o funziona diversamente |
+| --- | --- |
+| Materiale, lettura libera e a posizione, sosta, regione ciclica | *Testina = trasporto*: non c'è trasporto, la testina resta ferma |
+| Polifonia, MPE dalla tastiera, CC | *Sincronizza*: non c'è un tempo dell'host. La griglia è un tempo interno di 120 BPM che parte da ogni nota, quindi le suddivisioni e le terzine restano giuste fra loro ma non seguono nessun altro strumento |
+| Accordature, riferimento, pedale | Automazioni: non c'è un host che le registri e le riproduca. LFO e matrice di modulazione funzionano |
+| Varianti A-D, esporta e apri sessione | Salvataggio nel Set: l'app ricorda l'ultimo stato quando si chiude. Per tenerne altri usa *Esporta sessione…* o *Options → Save current state…* |
+
 ## Accordature
 
 Ogni scheda di [tunings/](../tunings/) ha tre file con lo stesso numero. Esempio, 05 Ganimede:
@@ -201,6 +225,13 @@ Il plugin legge la nota MIDI così com'è e la intona da solo. Il KBM decide qua
 Live intona ogni nota con un pitch bend per canale, e il plugin calcola l'altezza da nota più bend. Questo modo segue l'accordatura scelta in Live anche cambiando scala nel Set. Live 12 legge `.ascl` e `.scl` ma non i `.kbm`, quindi l'assegnazione dei gradi ai tasti la decide Live.
 
 In entrambi i modi il **riferimento** del materiale è separato dall'accordatura. È il parametro *Riferimento (Hz)* o, se vale 0, il `riferimento_hz` scritto nell'analisi. Per Ganimede 228 Hz: la prima banda a 912 Hz suona a 912 Hz sul tasto del grado 0, e a 912 × 271/228 = 1084 Hz sul grado 1. Un riferimento senza energia nella sorgente non produce suono. Per sentirlo accendi il *Pedale*, un oscillatore sinusoidale indipendente sul riferimento, con uscita propria.
+
+Il pedale ha due comportamenti, scelti con *Il pedale suona*:
+
+- **con le voci**, il default: si apre con la prima nota, segue l'inviluppo più alto fra le voci attive, rilascio compreso, e tace quando l'ultima voce è finita;
+- **sempre**: un drone che suona finché il *Pedale* è acceso, anche senza note e a trasporto fermo.
+
+*Livello pedale rispetto ai toni* è relativo all'RMS dei toni dell'analisi su un canale, non ai dBFS. Il default è -8 dB, quindi il pedale sta 8 dB sotto la risintesi di una voce qualunque sia il livello della registrazione. Con più voci la risintesi sale e il pedale resta dov'è.
 
 ## CLI di render
 
@@ -264,6 +295,7 @@ Tutto ciò che si può provare solo in Live 12 o con un controller resta **non v
 - **Qualità d'ascolto.** I test misurano altezze, tempi, livelli e identità dei render, non il giudizio musicale. Il confronto A/B (`risintesi confronta`) è per l'ascolto.
 - **Prestazioni.** Nessun test misura il carico della CPU con 16 voci e 1024 oscillatori per lettura. Va nella checklist.
 - **Sorgenti reali.** I test usano solo segnali sintetici. Le 16 sorgenti di Pianeti sono fuori da Git e non entrano nella CI.
+- **App Standalone.** Si compila su tutti e tre i sistemi e su Linux si avvia. Il comportamento senza trasporto (120 BPM interni) lo prova l'host di prova. Le schede audio e MIDI reali restano nella checklist.
 - **Firma e notarizzazione** sono fuori dal lavoro attuale.
 
 ## Checklist manuale in Live 12
@@ -309,6 +341,19 @@ Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **W
 - [ ] Trascinamento dal Finder (**Win**: da Esplora risorse) di `.sdif`, `.wav`, `.ascl`, `.kbm` e `.json` sul plugin.
 - [ ] Trascinamento dal browser di Live.
 - [ ] Un file sbagliato, per esempio un `.mp3`, dà un messaggio e non cambia lo stato.
+
+**9. App Standalone** (macOS e **Win**)
+- [ ] L'app si apre. Da *Options → Audio/MIDI Settings…* si scelgono scheda a 48 kHz e tastiera MIDI.
+- [ ] Analisi trascinata, accordatura di Ganimede, accordo di quattro note: suona come nel plugin.
+- [ ] Varianti A-D salvate e richiamate. *Esporta sessione…*, poi chiudi e riapri l'app: l'ultimo stato torna.
+- [ ] *Pulsazione* sincronizzata in 1/8T: impulsi regolari a 120 BPM dalla nota. *Testina = trasporto* resta ferma: è il comportamento previsto.
+- [ ] Con una scheda a più di due uscite, i canali 3-10 portano tonale, rumore, pedale e originale.
+- [ ] **Win**: SmartScreen al primo avvio, poi l'app parte.
+
+**10. Pedale**
+- [ ] *Il pedale suona = con le voci*: si apre con la nota, scende con il rilascio e tace quando la voce è finita.
+- [ ] *Il pedale suona = sempre*: continua senza note e a trasporto fermo.
+- [ ] Con il livello predefinito, -8 dB rispetto ai toni, il pedale sta sotto la risintesi di Ganimede senza coprirla. Annota il valore che preferisci.
 
 **Funzioni essenziali che si provano solo suonando**
 - [ ] *Sosta* e ripresa senza scatti con *Raccordo* 150 ms. Velocità negativa.

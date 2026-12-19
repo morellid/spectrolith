@@ -372,6 +372,48 @@ TEST_CASE("trasporto simulato: testina che segue l'host e il suo loop, impulsi s
     }
 }
 
+TEST_CASE("senza trasporto, come nell'app Standalone: si suona e la sincronizzazione usa 120 BPM interni") {
+    Sessione s;
+    s.analisiDati = sdifCostante({{1000.0f, 0.3f}}, 20.0);
+    s.accordatura = leggiAccordatura(std::string(CARTELLA_ACCORDATURE) + "/05-ganimede-juno.ascl");
+    s.parametri[P_RIFERIMENTO_HZ] = 228;
+    s.parametri[P_PULSAZIONE] = PULSAZIONE_IMPULSI_GATE;
+    s.parametri[P_SINCRONIZZA] = 1;
+    s.parametri[P_IMP_ATTACCO_MS] = 1;
+    s.parametri[P_IMP_DURATA_MS] = 20;
+    s.parametri[P_IMP_CODA_MS] = 20;
+    s.parametri[P_ATTACCO_MS] = 0;
+    s.parametri[P_RUMORE_DB] = -96;
+    int sedicesimo = -1;
+    for (int k = 0; k < 20; ++k)
+        if (std::abs(battitiDivisione(k) - 0.25) < 1e-9) sedicesimo = k;
+    REQUIRE(sedicesimo >= 0);
+    s.parametri[P_DIVISIONE] = float(sedicesimo);
+    ProcessoreRisintesi p;
+    richiama(p, sessioneInJson(s));
+    // La testina dell'app Standalone di JUCE dà solo il tempo in secondi: niente BPM, niente play.
+    const Uscita u = rendi(p, 2.0, {on(0.3, 1, 61)}, [](long pos, TestinaFinta& th) {
+        th.pos = {};
+        th.pos.setTimeInSeconds(double(pos) / SR);
+    });
+    const auto& x = u.sinistro(ProcessoreRisintesi::BUS_TONALE);
+    // L'accordatura vale lo stesso: il tasto 61 suona 1000 × 271/228 Hz.
+    CHECK(frequenzaZero(x, 0.3, 0.32) == doctest::Approx(1000.0 * 271.0 / 228.0).epsilon(2e-3));
+    std::vector<double> attacchi;
+    long silenzio = 0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (std::abs(x[i]) > 0.05f) {
+            if (silenzio > 480) attacchi.push_back(double(i) / SR);
+            silenzio = 0;
+        } else {
+            ++silenzio;
+        }
+    }
+    REQUIRE(attacchi.size() >= 10);
+    // Sedicesimi a 120 BPM = 125 ms, contati dalla nota.
+    for (std::size_t k = 1; k < attacchi.size(); ++k) CHECK(attacchi[k] - attacchi[k - 1] == doctest::Approx(0.125).epsilon(2e-3));
+}
+
 TEST_CASE("Set salvato su Windows riaperto qui: dipendenze per percorso relativo o SHA-256, mancanti segnalate") {
     CartellaTemporanea tmp;
     const juce::File progetto = tmp.dir.getChildFile("Altro Mac").getChildFile("pianeti");

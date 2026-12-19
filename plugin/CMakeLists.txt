@@ -1,5 +1,5 @@
-# Plugin strumento: VST3 ovunque, AU solo su macOS.
-set(FORMATI VST3)
+# Plugin strumento: VST3 e app Standalone ovunque, AU solo su macOS.
+set(FORMATI VST3 Standalone)
 if(APPLE)
   list(APPEND FORMATI AU)
 endif()
