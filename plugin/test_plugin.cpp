@@ -654,6 +654,19 @@ TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
     CHECK(p.motore().modello() == prima);
     CHECK(p.ultimoMessaggio().find("annullata") != std::string::npos);
     CHECK(p.sessioneCorrente().sorgente.nome == "due toni.wav");
+
+    // Un'analisi caricata da file mentre un'altra lavora vince: quella in corso si ferma da sola.
+    p.analizza(lungo);
+    while (p.avanzamentoAnalisi() < 0.05 && p.analisiInCorso()) juce::Thread::sleep(1);
+    REQUIRE(p.analisiInCorso());
+    scriviFile(tmp.dir.getChildFile("a.sdif"), sdifCostante({{700.0f, 0.2f}}, 1.0));
+    CHECK(p.caricaAnalisi(tmp.dir.getChildFile("a.sdif")).rfind("analisi caricata", 0) == 0);
+    CHECK_FALSE(p.analisiInCorso());
+    juce::Thread::sleep(300);
+    REQUIRE(p.motore().modello() != nullptr);
+    REQUIRE(p.motore().modello()->analisi.parziali.size() == 1);
+    CHECK(p.motore().modello()->analisi.parziali[0].freqMediana == 700.0f);
+    CHECK(p.sessioneCorrente().analisi.nome == "a.sdif");
 }
 
 TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anche durante un'analisi") {

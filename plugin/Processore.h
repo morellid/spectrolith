@@ -105,6 +105,7 @@ private:
     void installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const ris::OpzioniAnalisi& op,
                          int generazione, const std::string& riassunto);
     std::vector<std::string> radiciConSessione() const;
+    void superaAnalisi();
 
     static BusesProperties proprietaBus();
     void ricaricaModello();

@@ -125,7 +125,9 @@ public:
         const auto inizio = std::chrono::steady_clock::now();
         auto attuale = [this] { return p_.generazione_.load() == generazione_; };
         try {
-            const Analisi a = analizzaFile(utf8(wav_), op_, [this](double v) {
+            // Si ferma da sola anche se nel frattempo si è caricato altro (generazione cambiata).
+            const Analisi a = analizzaFile(utf8(wav_), op_, [this, &attuale](double v) {
+                if (!attuale()) return false;
                 p_.avanzamento_.store(0.95 * v);
                 return !threadShouldExit();
             });
@@ -303,6 +305,7 @@ void ProcessoreRisintesi::setStateInformation(const void* data, int sizeInBytes)
         return;
     }
     applicaValori(s.parametri);
+    superaAnalisi();
     {
         const juce::ScopedLock g(blocco_);
         sessione_ = std::move(s);
@@ -368,6 +371,7 @@ std::string ProcessoreRisintesi::caricaAnalisi(const juce::File& file) {
     try {
         std::vector<std::uint8_t> dati = leggiFileBinario(percorso);
         const Analisi a = leggiSdif(dati);
+        superaAnalisi();
         const juce::ScopedLock g(blocco_);
         if (cartellaProgetto_.isDirectory()) sessione_.cartellaProgetto = utf8(cartellaProgetto_);
         std::vector<std::string> rad = radici();
@@ -527,6 +531,14 @@ std::string ProcessoreRisintesi::rianalizza() {
     return analizza(wav);
 }
 
+// Un'analisi in corso non deve sostituire quello che si è appena caricato:
+// il lavoro vede la generazione cambiata e si ferma da solo.
+void ProcessoreRisintesi::superaAnalisi() {
+    if (avanzamento_.load() < 0.0) return;
+    ++generazione_;
+    avanzamento_.store(-1.0);
+}
+
 void ProcessoreRisintesi::annullaAnalisi() {
     if (!lavoro_) return;
     lavoro_->signalThreadShouldExit();
@@ -574,10 +586,11 @@ void ProcessoreRisintesi::impostaOpzioniAnalisi(const OpzioniAnalisi& op) {
 void ProcessoreRisintesi::installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const OpzioniAnalisi& op,
                                           int generazione, const std::string& riassunto) {
     Sessione s;
-    std::vector<std::string> rad;
+    std::vector<std::string> rad, radiciModello;
     {
         const juce::ScopedLock g(blocco_);
         if (generazione != generazione_.load()) return;
+        radiciModello = radici();
         if (cartellaProgetto_.isDirectory()) sessione_.cartellaProgetto = utf8(cartellaProgetto_);
         rad = radiciConSessione();
         sessione_.analisiDati = std::move(dati);
@@ -589,16 +602,18 @@ void ProcessoreRisintesi::installaAnalisi(std::vector<std::uint8_t> dati, const 
     RapportoDipendenze r;
     std::shared_ptr<Modello> m;
     try {
-        m = caricaModello(s, radici(), FileSystem::reale(), r);
+        m = caricaModello(s, radiciModello, FileSystem::reale(), r);
     } catch (const std::exception& e) {
         r.messaggi.push_back(e.what());
     }
     r.messaggi.push_back("analisi fatta nel plugin da " + wav.getFileName().toStdString() + " e incorporata nello stato");
-    if (generazione != generazione_.load()) return;
-    avanzamento_.store(0.97);
-    motore_.sostituisciModello(m);
     {
+        // Sotto lo stesso blocco dei caricamenti da file: o vince il caricamento
+        // (generazione cambiata) o vince questa analisi, mai un ordine a caso.
         const juce::ScopedLock g(blocco_);
+        if (generazione != generazione_.load()) return;
+        avanzamento_.store(0.97);
+        motore_.sostituisciModello(m);
         rapporto_ = std::move(r);
     }
     imposta(riassunto);
