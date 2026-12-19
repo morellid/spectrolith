@@ -44,9 +44,9 @@ CASI: dict[str, tuple[F64, Opzioni]] = {
     ),
     "toni 912 e 920 Hz, finestra 85 ms": (toni([912.0, 920.0], 4.0), Opzioni(banda_min=500, banda_max=2000)),
     "30 impulsi a 333 ms": (impulsi(30, 0.3334, 0.06), Opzioni(finestra_ms=20, passo_ms=2.5, tipo_finestra="hann")),
-    "rumore bianco più un tono": (0.05 * _rumore(3 * SR, 7) + toni([1000.0], 3.0), Opzioni(dinamica_db=20)),
+    "rumore bianco con un tono": (0.05 * _rumore(3 * SR, 7) + toni([1000.0], 3.0), Opzioni(dinamica_db=20)),
     "rumore bianco, opzioni predefinite": (0.1 * _rumore(3 * SR, 8), Opzioni()),
-    "stereo LR con intervallo, capacità e separazione": (
+    "stereo LR con intervallo, limite di parziali e separazione": (
         np.column_stack([glissando(912.0, 1462.0, 4.0) + 0.01 * _rumore(4 * SR, 9), toni([440.0, 660.0], 4.0)]),
         Opzioni(canale="LR", inizio=0.5, fine=3.3, capacita=3, separazione_hz=30),
     ),
