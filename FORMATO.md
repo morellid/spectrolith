@@ -2,7 +2,7 @@
 
 Risintesi usa tre file:
 
-1. l'**analisi** (`.sdif`), scritta dall'analizzatore Python e letta dal motore;
+1. l'**analisi** (`.sdif`), scritta dall'analizzatore (Python, oppure C++ nel plugin e in `risintesi-render analizza`) e letta dal motore;
 2. la **sessione** (`.json`), cioè lo stato completo dello strumento. È anche lo stato che il plugin salva nel Set di Live;
 3. la **partitura** (`.json`), che dice alla CLI di render quali note e automazioni suonare.
 
@@ -34,7 +34,7 @@ Seguono i frame, in ordine di tempo. Ogni frame ha:
 | `1NVT` | -3 | -DBL_MAX | Metadati: matrice di testo (tipo `0x0301`, una colonna). Ogni riga è `chiave\tvalore\n`. |
 | `1TYP` | -2 | -DBL_MAX | Dichiarazione dei tipi `X…` sotto, nella sintassi di libsdif. |
 | `1TRC` | 0, 1 | centro della finestra | Parziali **inclusi** del canale A (0) e B (1). Una riga per parziale attivo: `Index, Frequency (Hz), Amplitude (lineare, picco), Phase (rad)`. |
-| `1TRC` | 2, 3 | centro della finestra | Parziali **esclusi** per capacità o durata minima. Stesse colonne. Il motore non li suona; l'editor li mostra in grigio. |
+| `1TRC` | 2, 3 | centro della finestra | Parziali **esclusi** per capacità. Stesse colonne. Il motore non li suona; l'editor li mostra in grigio. Gli stream ci sono solo se qualche parziale è escluso. I parziali più brevi della durata minima invece non si scrivono affatto. |
 | `XRES` | 4, 5 | centro della finestra | Residuo del canale A/B. Matrice `XNOI` (`LowHz, HighHz, RMSAmplitude`, una riga per banda di 1/3 d'ottava) e matrice `XENV` (`RMSAmplitude` del segnale nella finestra, una riga). |
 | `XEVT` | 6 | tempo dell'evento | Un evento della sorgente: `Time, Accent (0-1), Tail (s, fino a -30 dB), Attack (s)`. |
 | `XPAU` | 7 | inizio della pausa | `Start, End` in secondi. |
@@ -50,10 +50,10 @@ Seguono i frame, in ordine di tempo. Ogni frame ha:
 | Chiave | Significato |
 | --- | --- |
 | `formato`, `versione_formato` | `risintesi-analisi`, `1` |
-| `analizzatore`, `data` | Versione e data UTC |
+| `analizzatore`, `data` | Chi ha scritto il file (`risintesi-analisi 0.1.0` per il Python, `risintesi-motore 0.1.0` per il C++) e data UTC |
 | `sorgente_percorso`, `sorgente_nome`, `sorgente_sha256` | Il file analizzato. Servono a ritrovarlo su un'altra macchina. |
 | `sorgente_hz`, `sorgente_canali` | Frequenza di campionamento e canali della sorgente |
-| `canale` | `L`, `R`, `somma` o `LR` |
+| `canale` | `mono`, `L`, `R`, `somma` o `LR` |
 | `inizio_s`, `fine_s` | Parte analizzata |
 | `finestra_campioni`, `finestra_tipo`, `fft`, `passo_campioni` | Parametri della STFT |
 | `soglia_db`, `dinamica_db`, `separazione_hz`, `tolleranza_cent`, `durata_minima_ms`, `capacita` | Parametri di picchi e tracciamento |
@@ -90,13 +90,16 @@ La sessione è un documento JSON in UTF-8. La scrivono il plugin (`getStateInfor
  "parametri": { "velocita": 0.5, "riferimento_hz": 228.0, "…": 0 },
  "varianti": { "A": { "…": 0 }, "B": { "…": 0 } },
  "variante_attiva": "B",
- "note": ""
+ "note": "",
+ "opzioni_analisi": { "canale": "auto", "inizio": "0.0", "fine": "", "banda-min": "300.0", "…": "" }
 }
 ```
 
 **Analisi.** `incorporata` contiene l'SDIF in base64. Il plugin la scrive sempre, così il Set funziona anche dove il file manca. La CLI la omette con `--non-incorporare`. Se manca, l'analisi si cerca come la sorgente.
 
-**Sorgente.** Si cerca solo per l'uscita *originale*. Senza sorgente la risintesi funziona lo stesso.
+**Sorgente.** Si cerca per l'uscita *originale* e per *Rianalizza*. Senza sorgente la risintesi funziona lo stesso.
+
+**Analisi fatta nel plugin.** Ha solo `incorporata`: percorso, nome e SHA-256 restano vuoti finché non la si salva con *Salva .sdif accanto alla sorgente*. `opzioni_analisi` contiene le opzioni con cui è stata fatta, come testo e con i nomi della CLI senza `--` (`banda-min` e `banda-max` per `--banda`). Un valore vuoto vuol dire automatico (`fine`, `passo-ms`). La chiave manca nelle sessioni scritte prima di questa funzione e in quelle della CLI: allora valgono i predefiniti.
 
 **Accordatura.** Il testo dei file è copiato nella sessione, quindi non serve ritrovare il file. `tipo` vale `12tet`, `scl`, `scl+kbm` o `ascl`.
 

@@ -6,15 +6,17 @@ Le parti sono quattro:
 
 | Parte | Dove | Che cosa fa |
 | --- | --- | --- |
-| Analizzatore | [analisi/](analisi/), Python | Legge un WAV, trova e segue i parziali, misura il residuo rumoroso, gli eventi e le pause. Scrive un file `.sdif`. Fuori tempo reale. |
+| Analizzatore | nel motore, C++ (`motore/src/analizzatore.cpp`) | Legge un WAV, trova e segue i parziali, misura il residuo rumoroso, gli eventi e le pause. Scrive un file `.sdif`. Fuori tempo reale, su un thread in background. Lo usano il plugin, l'app Standalone e `risintesi-render analizza`. |
+| Analizzatore di riferimento | [analisi/](analisi/), Python | Lo stesso algoritmo in Python, con gli stessi risultati (test di parità). Serve come riferimento, per i grafici PNG e per gli strumenti `info`, `grafico` e `confronta`. |
 | Motore | [motore/](motore/), C++17 senza dipendenze audio | Risintesi additiva in tempo reale: lettura, gruppi di parziali, spettro, intonazione, inviluppi, pulsazione, modulazioni. Lo usano il plugin e la CLI. |
 | Plugin | [plugin/](plugin/), JUCE | Strumento VST3 (macOS e Windows) e AU (macOS) per Live 12, più un'app Standalone che si usa senza Live. |
-| CLI di render | [render/](render/) | Suona una sessione con una partitura e scrive WAV a 48 kHz/24 bit, anche separati per componente. Serve ai test e all'export senza Live. |
+| CLI di render | [render/](render/) | Analizza un WAV, suona una sessione con una partitura e scrive WAV a 48 kHz/24 bit, anche separati per componente. Serve ai test e a lavorare senza Live e senza Python. |
 
 ```
-sorgente.wav ──analizzatore──▶ analisi.sdif ──▶ plugin in Live ──▶ audio
-                                       │              │ stato del Set = sessione JSON
-                                       └──▶ CLI di render ──▶ WAV e stem
+sorgente.wav ──▶ plugin in Live: analisi in background ──▶ audio
+       │                 │ stato del Set = sessione JSON con l'analisi incorporata
+       │                 └──▶ (a richiesta) analisi.sdif accanto alla sorgente
+       └──▶ risintesi-render analizza / uv run risintesi analizza ──▶ analisi.sdif ──▶ plugin o CLI di render
 ```
 
 I formati di analisi, sessione e partitura sono in [FORMATO.md](FORMATO.md), i parametri in [PARAMETRI.md](PARAMETRI.md).
@@ -91,13 +93,22 @@ In alternativa apri *Proprietà* del file zip e spunta *Annulla blocco*. SmartSc
 
 ## Analizzare una sorgente
 
-Tutti i comandi partono da `risintesi/analisi`. I percorsi funzionano allo stesso modo su macOS e Windows.
+Ci sono tre modi, con lo stesso algoritmo, le stesse opzioni e lo stesso file `.sdif`:
 
-```bash
-uv run risintesi analizza ../../sources/edits/05-ganimede.wav --riferimento-hz 228 --png
-```
+1. **Nel plugin o nell'app Standalone.** Trascina il WAV sul plugin, oppure premi *Analizza…*. Le opzioni sono nella scheda *Analisi*. Vedi [Analizzare dal plugin](#analizzare-dal-plugin). Non serve Python.
+2. **Con la CLI C++**, dalla cartella `risintesi` dopo la compilazione (su Windows `build\render\Release\risintesi-render.exe`):
 
-Il comando scrive `05-ganimede.sdif` e `05-ganimede.png` accanto alla sorgente. `sources/edits/` è esclusa da Git, quindi anche le analisi restano fuori dal repository. Il PNG mostra le traiettorie, gli esclusi in grigio, l'energia, gli eventi e le pause.
+   ```bash
+   build/render/risintesi-render analizza ../sources/edits/05-ganimede.wav --riferimento-hz 228
+   ```
+
+3. **Con il Python di riferimento**, da `risintesi/analisi`. È l'unico che disegna il PNG:
+
+   ```bash
+   uv run risintesi analizza ../../sources/edits/05-ganimede.wav --riferimento-hz 228 --png
+   ```
+
+I due comandi scrivono `05-ganimede.sdif` accanto alla sorgente; `-o FILE.sdif` sceglie un altro nome. Il Python con `--png` scrive anche `05-ganimede.png`, con le traiettorie, gli esclusi in grigio, l'energia, gli eventi e le pause. `sources/edits/` è esclusa da Git, quindi anche le analisi restano fuori dal repository.
 
 | Opzione | Predefinito | Quando cambiarla |
 | --- | --- | --- |
@@ -105,26 +116,45 @@ Il comando scrive `05-ganimede.sdif` e `05-ganimede.png` accanto alla sorgente. 
 | `--inizio`, `--fine` | tutto il file | Solo una parte, in secondi. I tempi dell'analisi restano quelli del file. |
 | `--banda MIN MAX` | 20 20000 | Per escludere rombo o fruscio fuori banda. |
 | `--finestra-ms` | 85 | Più lunga (200-400) per separare toni vicini, più corta (30-50) per seguire una banda che sale in fretta. |
+| `--passo-ms` | un quarto della finestra | Passo fra due finestre. |
 | `--tipo-finestra hann\|blackmanharris` | `blackmanharris` | `hann` separa meglio toni vicini di livello simile. |
+| `--zero-padding` | 2 | Moltiplica la lunghezza della FFT. |
 | `--soglia-db`, `--dinamica-db` | -80, 60 | Alzale se compaiono troppi parziali deboli. |
 | `--separazione-hz` | 0 | Distanza minima fra picchi simultanei. |
 | `--tolleranza-cent` | 50 | Salto massimo fra due finestre. Alzala per glissandi veloci. |
-| `--durata-minima-ms` | 50 | Scarta i parziali più brevi, che restano visibili fra gli esclusi. |
+| `--durata-minima-ms` | 50 | Scarta i parziali più brevi. Non finiscono nemmeno fra gli esclusi. |
 | `--capacita` | 128 | Parziali simultanei per canale. Quelli in più finiscono fra gli esclusi. |
 | `--riferimento-hz` | 0 | Riferimento musicale del materiale, anche ottave sotto la prima banda: per Ganimede 228. |
-| `--eventi-*`, `--pausa-*` | vedi `--help` | Sensibilità di attacchi e pause. |
+| `--bande-per-ottava` | 3 | Bande del residuo di rumore. |
+| `--eventi-salita-db`, `--eventi-soglia-db`, `--eventi-distanza-ms`, `--eventi-coda-db` | 12, -40, 50, 30 | Sensibilità degli attacchi. |
+| `--pausa-db`, `--pausa-minima-ms` | -40, 200 | Sensibilità delle pause. |
 
-Altri comandi:
+Differenze fra le due implementazioni:
+
+- l'analizzatore C++ legge solo WAV: PCM a 16, 24 e 32 bit e float a 32 bit. Il Python legge anche AIFF e FLAC. I WAV PCM a 32 bit il C++ li porta a float a 32 bit, che tiene 24 bit significativi: oltre, i valori differiscono di poco da quelli del Python;
+- il PNG e i comandi `info`, `grafico` e `confronta` ci sono solo in Python;
+- la CLI C++ stampa anche il tempo d'analisi.
+
+Altri comandi Python:
 
 - `uv run risintesi info FILE.sdif` riassume un'analisi;
-- `uv run risintesi grafico FILE.sdif` ridisegna il PNG;
+- `uv run risintesi grafico FILE.sdif` ridisegna il PNG, anche di un'analisi fatta nel plugin e salvata accanto alla sorgente;
 - `uv run risintesi confronta SORGENTE.wav RISINTESI.wav -o ab.wav --inizio 10 --fine 20` scrive A, una pausa e B allo stesso RMS, per confrontare sorgente e risintesi a volume comparabile.
+
+**Tempi.** Analisi di 10 s di audio stereo a 48 kHz con le opzioni predefinite, misurata nella CI (passo *Tempo d'analisi*):
+
+| Macchina | `--canale auto` (somma) | `--canale LR` (due canali) |
+| --- | --- | --- |
+| Questo container Linux (x86_64) | 0,30 s | 0,56 s |
+| CI Linux, macOS (Apple Silicon), Windows | vedi la PR | vedi la PR |
+
+Il Python impiega circa 7 s per lo stesso file.
 
 ## Usare il plugin in Live 12
 
 1. Metti Risintesi su una traccia MIDI.
 2. Imposta una volta per macchina la **cartella progetto** con il pulsante *Cartella progetto…*, cioè la radice di questo repository. Il plugin la ricorda e la usa per i percorsi relativi e per ritrovare i file spostati.
-3. Trascina sul plugin il file `.sdif`, oppure usa *Analisi…*. Se la sorgente indicata nell'analisi si trova, l'uscita *originale* la suona. Altrimenti trascina anche il WAV.
+3. Trascina sul plugin il WAV della sorgente: l'analisi parte in background (vedi [Analizzare dal plugin](#analizzare-dal-plugin)). In alternativa trascina un `.sdif` già fatto, oppure usa *Apri analisi…*. Se la sorgente indicata nell'analisi si trova, l'uscita *originale* la suona. Altrimenti trascina anche il WAV insieme all'`.sdif`: così diventa la sua sorgente e non si rianalizza.
 4. Trascina un'accordatura (`.ascl`, oppure `.kbm` con l'`.scl` accanto) o lascia il 12-TET. Vedi [Accordature](#accordature).
 5. Suona. Ogni nota traspone il materiale per il rapporto fra la sua frequenza nell'accordatura e il *riferimento* del materiale. I rapporti interni fra i parziali restano quelli della sorgente. Con il 12-TET o un `.scl` senza mappa, la *Nota di riferimento* (60) suona proprio alla frequenza del riferimento, quindi legge il materiale alla sua altezza. Con un `.ascl` o un `.kbm` le frequenze dei tasti sono quelle del file: la nota a 228 Hz di Ganimede suona il materiale com'è se il riferimento è 228.
 
@@ -134,7 +164,28 @@ L'editor mostra:
 - lo stato di analisi, sorgente, accordatura e cartella progetto, con le dipendenze mancanti in rosso;
 - voci attive, oscillatori ed esclusi per capacità, in giallo quando la capacità taglia qualcosa;
 - le varianti A-D: *salva X* memorizza tutti i parametri, *X* li richiama;
-- tutti i parametri, raggruppati come in [PARAMETRI.md](PARAMETRI.md).
+- nella scheda *Parametri*, tutti i parametri, raggruppati come in [PARAMETRI.md](PARAMETRI.md);
+- nella scheda *Analisi*, le opzioni d'analisi e i comandi per rianalizzare.
+
+### Analizzare dal plugin
+
+L'analisi gira su un thread in background a bassa priorità, mai su quello audio. Mentre lavora:
+
+- il grafico e la barra della scheda *Analisi* mostrano la percentuale;
+- si continua a suonare con l'analisi precedente, se c'è;
+- *Annulla* la ferma in pochi millisecondi e resta l'analisi di prima. Un'analisi nuova annulla quella in corso.
+
+Quando è pronta, il suono passa alla nuova analisi senza scatti: l'uscita scende a zero in 10 ms, il motore cambia modello, l'uscita risale in 10 ms. Le note tenute continuano dalla stessa posizione.
+
+Nella scheda *Analisi*:
+
+- le opzioni hanno gli stessi nomi e valori predefiniti della CLI. Il nome della CLI e la spiegazione sono nel suggerimento sopra ogni campo. *Fine* e *Passo* vuoti valgono "automatico";
+- **intervallo e banda**: trascina un rettangolo sul grafico tempo-frequenza. *Inizio*, *Fine*, *Banda minima* e *Banda massima* prendono i suoi bordi; poi premi *Rianalizza*. *Tutto il file* li riporta a tutto il file e a tutta la banda;
+- **Rianalizza** riapplica le opzioni alla sorgente della sessione. Serve che la sorgente si trovi: altrimenti trascina di nuovo il WAV;
+- **Valori predefiniti** riporta tutte le opzioni a quelle della CLI;
+- **Salva .sdif accanto alla sorgente** scrive l'analisi come file, con il nome del WAV. Non è necessario: l'analisi è già nello stato del Set. Il file serve alla CLI, al Python (`risintesi grafico`) o a un altro Set.
+
+Le opzioni si salvano nel Set con la sessione, quindi una rianalisi dopo la riapertura usa le stesse.
 
 **Lettura.**
 
@@ -161,7 +212,8 @@ Tutte le uscite hanno lo stesso tempo, campione per campione. La principale è l
 
 **Stato del Set.** Salvando il Set, Live salva la sessione completa:
 
-- l'analisi incorporata, più percorso e SHA-256;
+- l'analisi incorporata, più percorso e SHA-256 se viene da un file;
+- le opzioni d'analisi, per rianalizzare con le stesse;
 - la sorgente come percorso relativo e SHA-256;
 - l'accordatura copiata nel Set;
 - parametri e varianti.
@@ -173,7 +225,7 @@ Riaprendo il Set su un'altra macchina basta impostare lì la cartella progetto. 
 L'app è lo stesso strumento senza Live: stessa interfaccia, stessi parametri, stesso motore. Serve per provare analisi, accordature e varianti con una tastiera MIDI collegata al computer.
 
 1. Apri l'app e premi *Options → Audio/MIDI Settings…*. Scegli la scheda audio, la frequenza di 48 kHz e l'ingresso MIDI della tastiera.
-2. Carica analisi, sorgente e accordatura come nel plugin, con i pulsanti o trascinando i file.
+2. Trascina il WAV da analizzare, o un'analisi già fatta, e l'accordatura, come nel plugin.
 3. Le uscite usano i canali della scheda in quest'ordine:
    - 1-2: principale;
    - 3-4: tonale;
@@ -246,6 +298,7 @@ build/render/risintesi-render render --sessione ganimede.json --partitura partit
 ```
 
 - `render` scrive WAV a 48 kHz e 24 bit. Con `--stem` scrive anche `-tonale`, `-rumore`, `-pedale` e `-originale`, della stessa lunghezza.
+- `analizza` analizza un WAV e scrive l'`.sdif`: vedi [Analizzare una sorgente](#analizzare-una-sorgente).
 - `verifica` controlla le dipendenze di una sessione.
 - `parametri` stampa la tabella dei parametri.
 - La partitura è descritta in [FORMATO.md](FORMATO.md#3-partitura-json-per-la-cli-di-render).
@@ -273,6 +326,20 @@ Tutto ciò che si può provare solo in Live 12 o con un controller resta **non v
 | 6 | Export WAV a 48 kHz e 24 bit | `test_e2e.py::test_export_wav_48k_24bit` | Intestazione PCM a 24 bit e 48 kHz. Un tono a -107 dBFS, sotto il bit meno significativo dei 16 bit (-90 dBFS), sopravvive con il livello giusto. Le uscite separate hanno la stessa lunghezza. |
 | 7 | Salvataggio e richiamo di una sessione completa | `test_e2e.py::test_sessione_completa_salva_e_richiama` e test C++ `sessione` | Dopo aver spostato o cancellato analisi, accordatura e sorgente, la sessione rifà un render identico bit per bit. Una sorgente spostata in un'altra cartella si ritrova per nome e SHA-256, quella cancellata viene segnalata. Le varianti si richiamano. |
 
+I test end-to-end girano due volte: con l'SDIF scritto dal Python e con quello scritto da `risintesi-render analizza`. I criteri sono gli stessi.
+
+### Analisi dal plugin e analizzatore C++
+
+| Richiesta | Test | Criterio |
+| --- | --- | --- |
+| Analizzatore C++ uguale al Python | `test_parita.py` su glissando 912→1462 Hz, toni a 912/920 Hz (finestra 400 e 85 ms), 30 impulsi, rumore bianco con e senza tono, stereo `LR` con intervallo, capacità e separazione, canale `R`, WAV PCM 24 bit | Stesso numero di parziali e di esclusi, stessi indici, primo frame e lunghezza. Frequenze entro 0,001 Hz, ampiezze entro 10⁻⁵ relativo, residuo per banda entro 10⁻⁴ relativo, energia entro 10⁻⁷, eventi e pause entro 1 µs, metadati numerici entro 10⁻¹². Oggi i due file coincidono bit per bit nei float32: le tolleranze lasciano spazio solo agli arrotondamenti delle due FFT. |
+| SDIF C++ letto dal motore | test C++ `analizzatore: SDIF scritto e riletto` | Parziali, residuo, energia, eventi e metadati uguali dopo andata e ritorno. |
+| Analisi dal plugin in background, nello stato | host di prova `analisi dal plugin` | Due parziali a 500 e 1500 Hz, quanti ne dà la CLI con le stesse opzioni. Lo stato contiene SDIF, sorgente e opzioni; richiamato in un'altra istanza suona le stesse frequenze. *Salva .sdif* scrive un file leggibile accanto alla sorgente. |
+| Rianalisi durante il play senza scatti | host di prova `rianalisi durante il play`; motore `modello sostituito mentre si suona` | Finché la rianalisi lavora si sentono entrambi i toni; dopo, solo 1500 Hz (500 Hz sotto 0,002) con la stessa voce. La differenza fra campioni consecutivi non supera mai quella del suono stabile. Al più 20 ms di silenzio. Senza la dissolvenza il test del motore misura un salto di 0,196 e fallisce. |
+| Annullamento | host di prova `analisi annullata` | Un minuto di rumore stereo annullato a metà: si ferma in meno di 500 ms (qui 4 ms) e resta il modello di prima. |
+| Opzioni con gli stessi nomi e predefiniti della CLI | test C++ `opzioni d'analisi` | Le 23 opzioni e i loro predefiniti coincidono con quelli di `risintesi analizza`; valori non validi danno un errore. |
+| Tempo d'analisi | test C++ `prestazioni` nella CI dei tre sistemi | 10 s stereo a 48 kHz, stampato nel log. Il test fallisce solo sopra 30 s; il requisito "pochi secondi" si legge dal tempo stampato. |
+
 
 ### Integrazione con Live 12: test o checklist
 
@@ -295,12 +362,15 @@ Tutto ciò che si può provare solo in Live 12 o con un controller resta **non v
 - **Qualità d'ascolto.** I test misurano altezze, tempi, livelli e identità dei render, non il giudizio musicale. Il confronto A/B (`risintesi confronta`) è per l'ascolto.
 - **Prestazioni.** Nessun test misura il carico della CPU con 16 voci e 1024 oscillatori per lettura. Va nella checklist.
 - **Sorgenti reali.** I test usano solo segnali sintetici. Le 16 sorgenti di Pianeti sono fuori da Git e non entrano nella CI.
+- **Interfaccia dell'analisi.** L'host di prova apre l'editor con un'analisi caricata e lo disegna, ma non preme pulsanti né trascina rettangoli o file: quei gesti li prova la checklist. Le funzioni che chiamano (analizza, rianalizza, annulla, salva, opzioni) sono provate direttamente sul processore.
+- **Parità su sorgenti reali.** La parità Python-C++ è provata su segnali sintetici. Sulle sorgenti di Pianeti ci si aspetta lo stesso, ma non entra nella CI.
+- **Tempo d'analisi su un Mac di Davide.** La CI lo misura su un runner macOS di GitHub: su un Mac recente va annotato nella checklist.
 - **App Standalone.** Si compila su tutti e tre i sistemi e su Linux si avvia. Il comportamento senza trasporto (120 BPM interni) lo prova l'host di prova. Le schede audio e MIDI reali restano nella checklist.
 - **Firma e notarizzazione** sono fuori dal lavoro attuale.
 
 ## Checklist manuale in Live 12
 
-Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **Win**. Serve un'analisi vera, per esempio Ganimede: `uv run risintesi analizza ../../sources/edits/05-ganimede.wav --riferimento-hz 228 --png`.
+Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **Win**. Serve un'analisi vera, per esempio Ganimede: trascina `sources/edits/05-ganimede.wav` sul plugin (con *Riferimento* 228 nella scheda *Analisi*), oppure `build/render/risintesi-render analizza ../sources/edits/05-ganimede.wav --riferimento-hz 228`.
 
 **1. Strumento**
 - [ ] Dopo il *Rescan* Risintesi compare fra i plug-in in *Controtempo*: VST3 e, su macOS, AU. **Win**: solo VST3, da `C:\Program Files\Common Files\VST3`.
@@ -355,6 +425,17 @@ Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **W
 - [ ] *Il pedale suona = sempre*: continua senza note e a trasporto fermo.
 - [ ] Con il livello predefinito, -8 dB rispetto ai toni, il pedale sta sotto la risintesi di Ganimede senza coprirla. Annota il valore che preferisci.
 
+**11. Analisi dal plugin** (macOS e **Win**)
+- [ ] Trascina `05-ganimede.wav` dal Finder (**Win**: da Esplora risorse) sul plugin vuoto: compare la percentuale sul grafico e nella scheda *Analisi*, poi le traiettorie. Annota quanto dura. La CPU di Live non ha picchi e l'audio delle altre tracce non si interrompe.
+- [ ] Lo stesso dal browser di Live.
+- [ ] Tieni un accordo e cambia *Finestra* a 200 ms, poi *Rianalizza*: durante l'analisi l'accordo continua uguale, poi cambia timbro senza scatti né buchi udibili.
+- [ ] Trascina un rettangolo sul grafico attorno a una parte e a una banda: *Inizio*, *Fine*, *Banda minima* e *Banda massima* prendono i bordi. *Rianalizza* suona solo quella parte. *Tutto il file* e *Rianalizza* tornano a tutto il file.
+- [ ] Su un file lungo premi *Annulla* a metà: l'analisi si ferma subito e resta quella di prima.
+- [ ] Un valore non valido, per esempio *Finestra* = `abc`, diventa rosso con un messaggio e non cambia l'opzione.
+- [ ] Salva il Set e riaprilo senza il WAV: l'analisi suona (è incorporata) e le opzioni sono quelle di prima. *Rianalizza* chiede la sorgente.
+- [ ] *Salva .sdif accanto alla sorgente*: compare `05-ganimede.sdif` accanto al WAV e `uv run risintesi grafico` lo disegna.
+- [ ] App Standalone: le stesse prove senza Live, con il WAV trascinato sull'app.
+
 **Funzioni essenziali che si provano solo suonando**
 - [ ] *Sosta* e ripresa senza scatti con *Raccordo* 150 ms. Velocità negativa.
 - [ ] Gruppo basso fermo (*Velocità basso* 0) mentre l'alto continua; *Riallinea* riporta i gruppi insieme.
@@ -389,17 +470,18 @@ uv run pytest -v tests/
 
 - Con `RISINTESI_PLUGIN=OFF`, il valore predefinito, si compilano solo motore, CLI e test del motore, senza scaricare JUCE.
 - Su Linux il plugin richiede i pacchetti di sviluppo di ALSA, FreeType, Fontconfig e X11. L'elenco è nel workflow [risintesi.yml](../.github/workflows/risintesi.yml).
-- I test end-to-end Python cercano la CLI in `build/render/`, oppure nel percorso della variabile `RISINTESI_RENDER`.
+- I test end-to-end e di parità Python cercano la CLI in `build/render/`, oppure nel percorso della variabile `RISINTESI_RENDER`.
+- `RISINTESI_SCHERMATA=CARTELLA` fa salvare all'host di prova le schermate dell'editor, per controllarle a occhio.
 - Il test di interoperabilità con libsdif parte solo con il gruppo `interop`: `uv sync --group interop`.
 
 | Cartella | Contenuto |
 | --- | --- |
 | `analisi/src/risintesi_analisi/` | `analisi.py` (STFT, picchi, tracciamento, residuo), `eventi.py`, `sdif.py`, `grafico.py`, `cli.py` |
-| `analisi/tests/` | Segnali sintetici, misure indipendenti, test dell'analisi, end-to-end e interoperabilità |
-| `motore/` | `parametri` (tabella unica), `motore`, `accordatura`, `sdif`, `sessione`, `percorsi`, `wav` |
+| `analisi/tests/` | Segnali sintetici, misure indipendenti, test dell'analisi, parità con il C++ (`test_parita.py`), end-to-end e interoperabilità |
+| `motore/` | `parametri` (tabella unica), `motore`, `analizzatore` (analisi e scrittura SDIF, tabella delle opzioni), `accordatura`, `sdif`, `sessione`, `percorsi`, `wav` |
 | `plugin/` | `Processore`, `Editor`, `test_plugin.cpp` (host di prova) |
 | `render/` | CLI |
-| `test/` | Test doctest del motore |
+| `test/` | Test doctest del motore e dell'analizzatore |
 
 ## Estensioni
 
