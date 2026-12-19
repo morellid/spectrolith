@@ -212,6 +212,8 @@ struct Motore::Impl {
     bool ultimaTestaValida = false;
     std::array<Lfo, 2> lfo;
     float pedaleGuadagno = 0.0f;
+    // RMS tipico dei toni dell'analisi su un canale, a impostazioni neutre: base del livello del pedale.
+    double livelloToni = 0.0;
     double pedaleFase = 0.0;
     double testaOriginale = 0.0;
     bool riallineaPrecedente = false;
@@ -232,6 +234,7 @@ struct Motore::Impl {
 
     void preparaModello() {
         posizioneLog.clear();
+        livelloToni = 0.0;
         inclusiPerCanale.assign(2, 0);
         if (!modello) return;
         const Analisi& a = modello->analisi;
@@ -248,6 +251,26 @@ struct Motore::Impl {
         }
         fMinLog = std::log2(fmin);
         fMaxLog = std::log2(fmax);
+        // Media di potenza sui frame in cui suona qualcosa. Ogni parziale ha potenza amp²/2,
+        // divisa fra i due canali dal pan a potenza costante.
+        {
+            std::vector<double> potenza(static_cast<std::size_t>(std::max(0, a.nFrame)), 0.0);
+            for (const auto& p : a.parziali) {
+                if (p.esclusa) continue;
+                for (std::size_t k = 0; k < p.amp.size(); ++k) {
+                    const std::size_t f = static_cast<std::size_t>(p.primo) + k;
+                    if (f < potenza.size()) potenza[f] += 0.25 * double(p.amp[k]) * double(p.amp[k]);
+                }
+            }
+            double somma = 0.0;
+            int frame = 0;
+            for (double w : potenza)
+                if (w > 0.0) {
+                    somma += w;
+                    ++frame;
+                }
+            livelloToni = frame > 0 ? std::sqrt(somma / frame) : 0.0;
+        }
         posizioneLog.resize(a.parziali.size());
         for (std::size_t i = 0; i < a.parziali.size(); ++i) posizioneLog[i] = posizioneLogaritmica(a.parziali[i].freqMediana);
         const std::size_t nf = std::size_t(a.canali) * std::size_t(a.nBande());
@@ -550,6 +573,7 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
         double velocitaRecente = 0.0;
         std::uint64_t ordineRecente = 0;
         int attive = 0;
+        double inviluppoVoci = 0.0; // il più alto fra gli inviluppi delle voci, per il pedale
 
         if (an && an->nFrame > 0) {
             const double ts = an->t0, te = an->fine(), dur = std::max(an->passo, an->durata());
@@ -582,6 +606,7 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
                 const double att = pv(P_ATTACCO_MS) * 1e-3, dec = pv(P_DECADIMENTO_MS) * 1e-3;
                 const double sus = pv(P_SOSTEGNO), ril = pv(P_RILASCIO_MS) * 1e-3;
                 v.invVoce.passo(cx.dt, 0.0, att, dec, sus, ril);
+                inviluppoVoci = std::max(inviluppoVoci, v.invVoce.v);
                 double gruppiOra[N_GRUPPI];
                 bool qualcheGruppo = false;
                 for (int g = 0; g < N_GRUPPI; ++g) {
@@ -1017,7 +1042,15 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
         const double rifPedale = cx.riferimentoMateriale > 0
                                      ? cx.riferimentoMateriale
                                      : m.accordatura.frequenza(int(pv(P_NOTA_RIFERIMENTO)), 0.0, int(pv(P_NOTA_RIFERIMENTO)), 261.6255653005986);
-        const float pedaleObiettivo = (pv(P_PEDALE) > 0.5f && rifPedale > 0) ? dbAGuadagno(pv(P_PEDALE_DB)) * dbAGuadagno(pv(P_LIVELLO_DB)) : 0.0f;
+        // Livello relativo ai toni dell'analisi: RMS del seno = livelloToni × guadagno.
+        // Senza analisi (o senza toni) il riferimento è -20 dBFS.
+        // Con le voci segue l'inviluppo più alto delle voci attive e tace quando finiscono.
+        const double baseLivello = m.livelloToni > 0 ? m.livelloToni : 0.1;
+        const double apertura = int(pv(P_PEDALE_MODO)) == PEDALE_SEMPRE ? 1.0 : inviluppoVoci;
+        const float pedaleObiettivo = (pv(P_PEDALE) > 0.5f && rifPedale > 0)
+                                          ? float(baseLivello * std::sqrt(2.0) * apertura) * dbAGuadagno(pv(P_PEDALE_DB)) *
+                                                dbAGuadagno(pv(P_LIVELLO_DB))
+                                          : 0.0f;
         const double fPedale = rifPedale * std::pow(2.0, double(pv(P_PEDALE_ST)) / 12.0);
         const float coefPedale = float(1.0 - std::exp(-1.0 / (0.02 * m.sr)));
         // --- Originale ---

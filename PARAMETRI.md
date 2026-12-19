@@ -64,7 +64,8 @@ Tabella generata con `risintesi-render parametri` da `motore/src/parametri.cpp`,
 | `fonte_intonazione` | Intonazione | 0 interna, 1 dall'host (MPE) | 0 | sì |
 | `bend_semitoni` | Estensione bend | 1 ... 96 st | 48 | sì |
 | `pedale` | Pedale | 0 / 1 | 0 | sì |
-| `pedale_db` | Livello pedale | -60 ... 0 dB | -12 | sì |
+| `pedale_modo` | Il pedale suona | 0 con le voci, 1 sempre | 0 | sì |
+| `pedale_db` | Livello pedale rispetto ai toni | -60 ... 12 dB | -8 | sì |
 | `pedale_st` | Trasposizione pedale | -48 ... 48 st | 0 | sì |
 | `attacco_ms` | Attacco | 0 ... 20000 ms | 10 | sì |
 | `decadimento_ms` | Decadimento | 0 ... 20000 ms | 200 | sì |

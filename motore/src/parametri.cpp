@@ -96,7 +96,10 @@ std::vector<SpecParametro> costruisci() {
     v[P_FONTE_INTONAZIONE] = scelta("fonte_intonazione", "Intonazione", {"interna", "dall'host (MPE)"}, INTONAZIONE_INTERNA);
     v[P_BEND_SEMITONI] = continuo("bend_semitoni", "Estensione bend", "st", 1.0f, 96.0f, 48.0f);
     v[P_PEDALE] = interruttore("pedale", "Pedale", false);
-    v[P_PEDALE_DB] = continuo("pedale_db", "Livello pedale", "dB", -60.0f, 0.0f, -12.0f);
+    v[P_PEDALE_MODO] = scelta("pedale_modo", "Il pedale suona", {"con le voci", "sempre"}, PEDALE_CON_LE_VOCI);
+    // Relativo all'RMS dei toni dell'analisi su un canale: -8 dB lo tiene sotto la risintesi
+    // qualunque sia il livello della registrazione.
+    v[P_PEDALE_DB] = continuo("pedale_db", "Livello pedale rispetto ai toni", "dB", -60.0f, 12.0f, -8.0f);
     v[P_PEDALE_ST] = continuo("pedale_st", "Trasposizione pedale", "st", -48.0f, 48.0f, 0.0f);
     v[P_ATTACCO_MS] = continuo("attacco_ms", "Attacco", "ms", 0.0f, 20000.0f, 10.0f, 3.0f);
     v[P_DECADIMENTO_MS] = continuo("decadimento_ms", "Decadimento", "ms", 0.0f, 20000.0f, 200.0f, 3.0f);

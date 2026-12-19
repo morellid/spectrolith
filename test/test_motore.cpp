@@ -449,3 +449,40 @@ TEST_CASE("motore: impulsi sincronizzati alla griglia del trasporto, anche in te
     for (std::size_t k = 1; k < attacchi.size(); ++k)
         CHECK(attacchi[k] - attacchi[k - 1] == doctest::Approx(terzina).epsilon(2e-3));
 }
+
+TEST_CASE("pedale: dopo il rilascio delle voci tace, a meno che non sia impostato per suonare sempre") {
+    auto prova = [](int modo) {
+        Motore m;
+        m.prepara(48000, 512);
+        m.impostaModello(modelloCostante({{912.0f, 0.2f}}, 10.0));
+        m.parametri()[P_RIFERIMENTO_HZ] = 228;
+        m.parametri()[P_PEDALE] = 1;
+        m.parametri()[P_PEDALE_MODO] = float(modo);
+        m.parametri()[P_RILASCIO_MS] = 1000;
+        return rendi(m, 4.0, {{0.0, nota(1, 60, 127)}, {1.0, nota(1, 60, 0)}});
+    };
+    const Render voci = prova(PEDALE_CON_LE_VOCI);
+    CHECK(rms(voci.pedale, 0.3, 0.9) > 0.01);
+    // Rilascio di 1000 ms: a 3 s la voce è finita da un pezzo e con lei il pedale.
+    CHECK(rms(voci.pedale, 3.0, 4.0) < 1e-5);
+    CHECK(rms(voci.tonale, 3.0, 4.0) < 1e-5);
+    // Durante il rilascio il pedale scende insieme alla voce.
+    CHECK(rms(voci.pedale, 1.4, 1.5) < 0.7 * rms(voci.pedale, 0.8, 0.9));
+
+    const Render sempre = prova(PEDALE_SEMPRE);
+    CHECK(rms(sempre.pedale, 3.0, 4.0) == doctest::Approx(rms(sempre.pedale, 0.3, 0.9)).epsilon(0.01));
+}
+
+TEST_CASE("pedale: il livello predefinito sta 8 dB sotto i toni, qualunque sia il livello del materiale") {
+    for (float ampiezza : {0.02f, 0.2f}) {
+        Motore m;
+        m.prepara(48000, 512);
+        m.impostaModello(modelloCostante({{912.0f, ampiezza}, {1368.0f, ampiezza / 2}}, 10.0));
+        m.parametri()[P_RIFERIMENTO_HZ] = 228;
+        m.parametri()[P_PEDALE] = 1;
+        CHECK(m.parametri()[P_PEDALE_DB] == doctest::Approx(-8.0f));
+        const Render r = rendi(m, 2.0, {{0.0, nota(1, 60, 127)}});
+        const double rapportoDb = 20.0 * std::log10(rms(r.pedale, 0.5, 1.9) / rms(r.tonale, 0.5, 1.9));
+        CHECK(rapportoDb == doctest::Approx(-8.0).epsilon(0.06)); // ±0,5 dB
+    }
+}

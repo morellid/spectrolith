@@ -151,7 +151,9 @@ def test_pedale_indipendente_e_seconda_voce(tmp_path: Path) -> None:
 
     # Il pedale suona 228 Hz su un'uscita propria.
     assert abs(frequenza_picco(pedale, SR, 4.0, finestra=1.0) - 228.0) < 0.05
-    assert livello_db(pedale, SR, 228.0, 1.0, 8.0) > -13.0
+    # Il livello è relativo ai toni dell'analisi: il rapporto con il tonale lo fissa il test C++
+    # «pedale: il livello predefinito sta 8 dB sotto i toni». Qui basta che suoni.
+    assert livello_db(pedale, SR, 228.0, 1.0, 8.0) > -40.0
     # La risintesi non contiene 228 Hz: il riferimento non crea energia.
     voce = livello_db(tonale, SR, 912.0, 1.0, 8.0)
     assert livello_db(tonale, SR, 228.0, 1.0, 8.0) < voce - 60
@@ -294,7 +296,7 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     prima, stem_prima, rapporto = _render(tmp_path, s, partitura, "prima")
     assert rapporto["sorgente_disponibile"] and np.max(np.abs(stem_prima["originale"])) > 0.1
     assert np.max(np.abs(stem_prima["tonale"])) > 0.05 and np.max(np.abs(stem_prima["rumore"])) > 1e-3
-    assert np.max(np.abs(stem_prima["pedale"])) > 0.1
+    assert np.max(np.abs(stem_prima["pedale"])) > 0.01
 
     # Il progetto va su un altro computer: cartella diversa, maiuscole diverse,
     # analisi e accordatura originali cancellate, sorgente in un'altra sottocartella.
