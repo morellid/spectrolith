@@ -66,7 +66,14 @@ public:
     Motore& operator=(const Motore&) = delete;
 
     void prepara(double frequenzaCampionamento, int bloccoMassimo);
+    // Sostituzione immediata: le voci si spengono. Per caricare a strumento fermo.
     void impostaModello(std::shared_ptr<const Modello> modello);
+    // Sostituzione senza scatti mentre si suona: il thread audio sfuma l'uscita
+    // in 10 ms, il modello cambia, l'uscita risale in 10 ms. Le voci restano
+    // attive e continuano dalla stessa posizione nel nuovo modello. Se lo
+    // strumento tace la sostituzione è immediata. Attende il thread audio al
+    // massimo `attesaMassimaMs` (se l'host non elabora, cambia comunque).
+    void sostituisciModello(std::shared_ptr<const Modello> modello, int attesaMassimaMs = 300);
     void impostaAccordatura(const Accordatura& accordatura);
     std::shared_ptr<const Modello> modello() const;
     Accordatura accordatura() const;

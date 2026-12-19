@@ -1,6 +1,8 @@
 #include "risintesi/motore.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -218,6 +220,11 @@ struct Motore::Impl {
     double testaOriginale = 0.0;
     bool riallineaPrecedente = false;
     StatoVisibile stato;
+    // Dissolvenza per sostituire il modello senza scatti (vedi sostituisciModello).
+    float dissolvenza = 1.0f;                // guadagno attuale, solo thread audio
+    std::atomic<bool> silenzia{false};       // richiesta del thread di controllo
+    std::atomic<bool> silenziato{false};     // risposta del thread audio: uscita a zero
+    std::atomic<bool> suona{false};          // nell'ultimo blocco qualcosa suonava
 
     // Dati per parziale ricalcolati quando cambia il modello.
     std::vector<float> posizioneLog; // 0-1 per la dispersione
@@ -232,7 +239,9 @@ struct Motore::Impl {
     std::vector<float> panObiettivo;
     int esclusiBlocco = 0, oscillatoriBlocco = 0;
 
-    void preparaModello() {
+    // conservaVoci: le voci e le loro letture restano attive (sostituzione
+    // senza scatti); gli oscillatori ripartono da ampiezza zero.
+    void preparaModello(bool conservaVoci = false) {
         posizioneLog.clear();
         livelloToni = 0.0;
         inclusiPerCanale.assign(2, 0);
@@ -278,7 +287,7 @@ struct Motore::Impl {
             for (auto& l : v.lettori) {
                 l.osc.assign(a.parziali.size(), Oscillatore{});
                 l.filtri.assign(nf, FiltroRumore{});
-                l.attivo = false;
+                if (!conservaVoci) l.attivo = false;
             }
         candidati.reserve(a.parziali.size());
         obiettivi.assign(a.parziali.size(), 0.0f);
@@ -314,6 +323,26 @@ void Motore::impostaModello(std::shared_ptr<const Modello> modello) {
     impl_->modello = std::move(modello);
     impl_->azzeraVoci();
     impl_->preparaModello();
+}
+
+void Motore::sostituisciModello(std::shared_ptr<const Modello> modello, int attesaMassimaMs) {
+    Impl& m = *impl_;
+    if (m.suona.load()) {
+        m.silenziato.store(false);
+        m.silenzia.store(true);
+        const auto limite = std::chrono::steady_clock::now() + std::chrono::milliseconds(attesaMassimaMs);
+        while (!m.silenziato.load() && std::chrono::steady_clock::now() < limite)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    {
+        std::lock_guard<std::mutex> g(m.blocco);
+        m.modello = std::move(modello);
+        // Senza modello le voci non hanno da dove leggere.
+        if (!m.modello) m.azzeraVoci();
+        m.preparaModello(true);
+        m.silenziato.store(false);
+        m.silenzia.store(false);
+    }
 }
 
 void Motore::impostaAccordatura(const Accordatura& accordatura) {
@@ -393,6 +422,8 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
     }
     Impl& m = *impl_;
     const ValoriParametri& P = parametri_;
+    const bool silenzia = m.silenzia.load();
+    const float passoDissolvenza = float(1.0 / (0.01 * m.sr)); // 10 ms
     auto pv = [&](int i) { return P[static_cast<std::size_t>(i)]; };
     const Analisi* an = m.modello ? &m.modello->analisi : nullptr;
     // Contatori per blocco di controllo: allo stato va il massimo del buffer dell'host.
@@ -1088,12 +1119,15 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
             float pl = tl + rl + ped + oL * originaleMix;
             float pr = trr + rr + ped + oR * originaleMix;
             if (mono) pl = pr = 0.5f * (pl + pr);
-            u.principale[0][i] = pl;
-            u.principale[1][i] = pr;
-            if (u.tonale[0]) { u.tonale[0][i] = tl; u.tonale[1][i] = trr; }
-            if (u.rumore[0]) { u.rumore[0][i] = rl; u.rumore[1][i] = rr; }
-            if (u.pedale[0]) { u.pedale[0][i] = ped; u.pedale[1][i] = ped; }
-            if (u.originale[0]) { u.originale[0][i] = oL; u.originale[1][i] = oR; }
+            if (silenzia) m.dissolvenza = std::max(0.0f, m.dissolvenza - passoDissolvenza);
+            else if (m.dissolvenza < 1.0f) m.dissolvenza = std::min(1.0f, m.dissolvenza + passoDissolvenza);
+            const float g = m.dissolvenza;
+            u.principale[0][i] = pl * g;
+            u.principale[1][i] = pr * g;
+            if (u.tonale[0]) { u.tonale[0][i] = tl * g; u.tonale[1][i] = trr * g; }
+            if (u.rumore[0]) { u.rumore[0][i] = rl * g; u.rumore[1][i] = rr * g; }
+            if (u.pedale[0]) { u.pedale[0][i] = ped * g; u.pedale[1][i] = ped * g; }
+            if (u.originale[0]) { u.originale[0][i] = oL * g; u.originale[1][i] = oR * g; }
         }
         m.testaOriginale = testaOriginaleObiettivo;
         m.stato.vociAttive.store(attive, std::memory_order_relaxed);
@@ -1103,6 +1137,8 @@ void Motore::elabora(const Uscite& u, int campioni, const EventoMidi* eventi, in
     }
     m.stato.esclusiPerCapacita.store(esclusiMax, std::memory_order_relaxed);
     m.stato.oscillatori.store(oscillatoriMax, std::memory_order_relaxed);
+    m.suona.store(m.stato.vociAttive.load(std::memory_order_relaxed) > 0 || m.pedaleGuadagno > 1e-6f || m.dissolvenza < 1.0f);
+    if (silenzia && m.dissolvenza <= 0.0f) m.silenziato.store(true);
 }
 
 } // namespace ris

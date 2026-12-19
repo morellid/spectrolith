@@ -11,6 +11,9 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <thread>
+#include <atomic>
+#include <chrono>
 
 using namespace ris;
 
@@ -485,4 +488,69 @@ TEST_CASE("pedale: il livello predefinito sta 8 dB sotto i toni, qualunque sia i
         const double rapportoDb = 20.0 * std::log10(rms(r.pedale, 0.5, 1.9) / rms(r.tonale, 0.5, 1.9));
         CHECK(rapportoDb == doctest::Approx(-8.0).epsilon(0.06)); // ±0,5 dB
     }
+}
+
+TEST_CASE("modello sostituito mentre si suona: nessuno scatto, la voce continua con il nuovo") {
+    Motore m;
+    m.prepara(48000, 64);
+    m.impostaModello(modelloCostante({{1000.0f, 0.3f}}, 4.0));
+    const auto nuovo = modelloCostante({{1500.0f, 0.3f}}, 4.0);
+    const long n = 2 * 48000;
+    std::vector<float> l(std::size_t(n), 0.0f), r = l;
+    std::atomic<bool> fatto{false};
+    std::thread controllo;
+    long inizioSostituzione = -1;
+    for (long pos = 0; pos < n; pos += 64) {
+        std::vector<EventoMidi> ev;
+        if (pos == 0) {
+            EventoMidi e;
+            const auto b = nota(1, 60, 127);
+            std::memcpy(e.byte, b.data(), 3);
+            ev.push_back(e);
+        }
+        if (pos == 24000) {
+            inizioSostituzione = pos;
+            // Dal thread di controllo, come il plugin a fine analisi.
+            controllo = std::thread([&] {
+                m.sostituisciModello(nuovo);
+                fatto = true;
+            });
+        }
+        Uscite u;
+        u.principale[0] = l.data() + pos;
+        u.principale[1] = r.data() + pos;
+        m.elabora(u, 64, ev.data(), int(ev.size()), Trasporto{});
+        // Il thread audio non aspetta: qui si simula solo il passare del tempo.
+        if (inizioSostituzione >= 0 && !fatto) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    controllo.join();
+    REQUIRE(fatto);
+    CHECK(m.stato().vociAttive.load() == 1);
+    // Prima 1000 Hz, dopo 1500 Hz, senza ripartire da capo.
+    CHECK(std::abs(frequenzaZero(l, 0.2, 0.45) - 1000.0) < 2.0);
+    CHECK(std::abs(frequenzaZero(l, 1.5, 1.9) - 1500.0) < 2.0);
+    // Nessuno scatto: la differenza fra campioni consecutivi resta quella di un
+    // seno di ampiezza ~0.3 a 1500 Hz (2π·1500/48000·0.3 ≈ 0.06), mai un salto.
+    float salto = 0.0f;
+    for (long i = 1; i < n; ++i) salto = std::max(salto, std::abs(l[std::size_t(i)] - l[std::size_t(i - 1)]));
+    CHECK(salto < 0.08f);
+    // Il buco è breve: sfumatura di 10 ms, sostituzione, risalita di 10 ms.
+    long silenzio = 0, piuLungo = 0;
+    for (long i = 24000; i < n; ++i) {
+        silenzio = std::abs(l[std::size_t(i)]) < 1e-4f ? silenzio + 1 : 0;
+        piuLungo = std::max(piuLungo, silenzio);
+    }
+    CHECK(piuLungo < 48 * 15);
+    CHECK(rms(l, 0.3, 0.45) > 0.1);
+    CHECK(rms(l, 1.0, 1.9) > 0.1);
+}
+
+TEST_CASE("modello sostituito a strumento fermo: immediato, senza attendere il thread audio") {
+    Motore m;
+    m.prepara(48000, 64);
+    m.impostaModello(modelloCostante({{1000.0f, 0.3f}}));
+    const auto t0 = std::chrono::steady_clock::now();
+    m.sostituisciModello(modelloCostante({{1500.0f, 0.3f}}));
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(50));
+    CHECK(m.modello()->analisi.parziali[0].freq[0] == 1500.0f);
 }
