@@ -175,7 +175,7 @@ std::vector<std::uint8_t> wavProva(const juce::File& f, double hz) {
     AudioWav w;
     w.frequenza = 48000;
     w.canali.assign(1, std::vector<float>(48000));
-    for (std::size_t i = 0; i < w.canali[0].size(); ++i) w.canali[0][i] = 0.25f * float(std::sin(2 * M_PI * hz * double(i) / 48000));
+    for (std::size_t i = 0; i < w.canali[0].size(); ++i) w.canali[0][i] = 0.25f * float(std::sin(2 * juce::MathConstants<double>::pi * hz * double(i) / 48000));
     f.getParentDirectory().createDirectory();
     scriviWav(f.getFullPathName().toStdString(), w, 24);
     juce::MemoryBlock m;
