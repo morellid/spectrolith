@@ -145,8 +145,9 @@ Altri comandi Python:
 
 | Macchina | `--canale auto` (somma) | `--canale LR` (due canali) |
 | --- | --- | --- |
-| Questo container Linux (x86_64) | 0,30 s | 0,56 s |
-| CI Linux, macOS (Apple Silicon), Windows | vedi la PR | vedi la PR |
+| Runner GitHub Linux x86_64 | 0,33 s | 0,63 s |
+| Runner GitHub macOS Apple Silicon | 0,25 s | 0,48 s |
+| Runner GitHub Windows x86_64 (MSVC) | 0,48 s | 0,90 s, una volta 2,3 s |
 
 Il Python impiega circa 7 s per lo stesso file.
 
