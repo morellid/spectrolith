@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Spectrolith VERSION 0.1.0 LANGUAGES C CXX)
+project(Spectrolith VERSION 0.1.1 LANGUAGES C CXX)
 
 # Motore e CLI di render non dipendono da JUCE. Il plugin si attiva con
 # SPECTROLITH_PLUGIN=ON e scarica JUCE alla configurazione.
