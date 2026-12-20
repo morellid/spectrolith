@@ -313,8 +313,11 @@ void PannelloAnalisi::resized() {
 
 EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
     : juce::AudioProcessorEditor(p), p_(p), traiettorie_(p), pannelloAnalisi_(p) {
-    for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_})
+    for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_, &guida_})
         addAndMakeVisible(*b);
+    guida_.setTooltip("Guida passo passo: come si usa Risintesi");
+    guida_.setComponentID("guida");
+    guida_.onClick = [this] { apriTutorial(0); };
     analizza_.setTooltip(juce::String::fromUTF8("Analizza un WAV qui, in background: le opzioni sono nella scheda Analisi"));
     analizza_.onClick = [this] { scegliWavDaAnalizzare(); };
     pannelloAnalisi_.onAnalizza = [this] { scegliWavDaAnalizzare(); };
@@ -381,6 +384,7 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
     setSize(980, 760);
     aggiornaStato();
     startTimerHz(10);
+    if (!p_.tutorialVisto()) apriTutorial(p_.passoTutorial());
 }
 
 EditorRisintesi::~EditorRisintesi() { stopTimer(); }
@@ -396,6 +400,7 @@ void EditorRisintesi::paint(juce::Graphics& g) {
 void EditorRisintesi::resized() {
     auto r = getLocalBounds().reduced(8);
     auto riga = r.removeFromTop(28);
+    guida_.setBounds(riga.removeFromRight(32).reduced(2, 0));
     const int larga = (riga.getWidth() - 60) / 7;
     for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_}) {
         b->setBounds(riga.removeFromLeft(b == &dodiciTet_ ? 60 : larga).reduced(2, 0));
@@ -414,6 +419,7 @@ void EditorRisintesi::resized() {
     traiettorie_.setBounds(alto);
     r.removeFromTop(6);
     schede_.setBounds(r);
+    if (tutorial_) tutorial_->setBounds(getLocalBounds());
 }
 
 void EditorRisintesi::scegliWavDaAnalizzare() {
@@ -475,6 +481,8 @@ void EditorRisintesi::scegliFile(const juce::String& titolo, const juce::String&
 void EditorRisintesi::timerCallback() {
     if (p_.versione() != versione_) aggiornaStato();
     const auto& s = p_.motore().stato();
+    if (s.vociAttive.load() > 0) notaSuonata_ = true;
+    daEliminare_.reset();
     contatori_.setText("voci " + juce::String(s.vociAttive.load()) + "   oscillatori " + juce::String(s.oscillatori.load()) +
                            juce::String::fromUTF8("   esclusi per capacità ") + juce::String(s.esclusiPerCapacita.load()),
                        juce::dontSendNotification);
@@ -509,4 +517,133 @@ void EditorRisintesi::aggiornaStato() {
     stato_.setColour(juce::TextEditor::textColourId, r.mancanti.empty() ? TESTO : ERRORE);
     stato_.applyColourToAllText(r.mancanti.empty() ? TESTO : ERRORE);
     for (int i = 0; i < ris::N_VARIANTI; ++i) richiama_[std::size_t(i)].setEnabled(p_.haVariante(i));
+}
+
+// --- Guida passo passo ---
+
+void EditorRisintesi::apriTutorial(int passo) {
+    notaSuonata_ = false;
+    tutorial_ = std::make_unique<Tutorial>(passiTutorial(), passo);
+    tutorial_->onCambioPasso = [this](int n) { p_.impostaPassoTutorial(n); };
+    tutorial_->onChiudi = [this](bool finita) { chiudiTutorial(finita); };
+    addAndMakeVisible(*tutorial_);
+    tutorial_->setBounds(getLocalBounds());
+    tutorial_->toFront(false);
+    tutorial_->vaiA(tutorial_->passo());
+}
+
+void EditorRisintesi::chiudiTutorial(bool) {
+    // Finita o chiusa, non si riapre più da sola: resta il pulsante «?».
+    p_.segnaTutorialVisto();
+    p_.impostaPassoTutorial(0);
+    // Si chiude dal clic di un suo pulsante: la si toglie ora e la si distrugge al
+    // prossimo giro del timer, fuori dal suo stesso onClick.
+    if (tutorial_) removeChildComponent(tutorial_.get());
+    daEliminare_ = std::move(tutorial_);
+    schede_.setCurrentTabIndex(0);
+}
+
+std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
+    auto u = [](const char* t) { return juce::String::fromUTF8(t); };
+    const bool standalone = p_.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
+    std::vector<PassoTutorial> v;
+
+    v.push_back({u("Benvenuto in Risintesi"),
+                 u("Risintesi analizza un suono registrato, lo scompone in parziali (le singole frequenze che "
+                   "cambiano nel tempo) più un residuo di rumore, e lo risuona come strumento: ogni nota "
+                   "traspone il materiale, e la lettura nel tempo è indipendente dall'altezza.\n\n"
+                   "In pochi passi: cartella progetto, carica un suono, guarda il grafico, regola l'analisi, "
+                   "scegli l'accordatura, suona, salva le varianti.\n\n"
+                   "Durante la guida il controllo in evidenza si può usare. Puoi riaprirla quando vuoi con il "
+                   "pulsante «?» in alto a destra."),
+                 nullptr, nullptr, nullptr, {}});
+
+    v.push_back({u("Cartella progetto"),
+                 u("Premi «Cartella progetto…» e scegli la radice del repository «pianeti» (quella con "
+                   "sources/ e tunings/). Si imposta una volta per computer: serve a salvare i percorsi in "
+                   "modo relativo e a ritrovare i file quando apri lo stesso Set su un'altra macchina."),
+                 [this] { return static_cast<juce::Component*>(&cartella_); }, nullptr,
+                 [this] { return p_.cartellaProgetto() != juce::File(); },
+                 u("Non è obbligatoria, ma senza i Set non ritrovano i file spostati.")});
+
+    v.push_back({u("Carica un suono"),
+                 u("Trascina un WAV su questa finestra, oppure premi «Analizza…». L'analisi parte in "
+                   "background: puoi continuare a suonare con quella di prima e annullarla quando vuoi.\n\n"
+                   "Se hai già un'analisi .sdif fatta con la CLI, trascinala o usa «Apri analisi…»: "
+                   "insieme al suo WAV, la sorgente non viene rianalizzata."),
+                 [this] { return static_cast<juce::Component*>(&analizza_); }, nullptr,
+                 [this] { return p_.motore().modello() != nullptr; },
+                 u("Manca ancora un'analisi: trascina un WAV per continuare con il tuo materiale.")});
+
+    v.push_back({u("Il grafico tempo-frequenza"),
+                 u("Ogni linea è una parziale: in orizzontale il tempo della sorgente, in verticale la "
+                   "frequenza in scala logaritmica. Mentre suoni, le testine delle voci compaiono in giallo; "
+                   "la regione ciclica, se attiva, è in chiaro.\n\n"
+                   "Trascinando un rettangolo qui scegli l'intervallo di tempo e la banda di frequenza "
+                   "della prossima analisi."),
+                 [this] { return static_cast<juce::Component*>(&traiettorie_); }, nullptr, nullptr, {}});
+
+    v.push_back({u("La scheda Analisi"),
+                 u("Qui ci sono le opzioni dell'analisi, con gli stessi nomi e valori della CLI: passa con "
+                   "il mouse su un campo per la spiegazione. Dopo aver cambiato un'opzione o trascinato un "
+                   "rettangolo sul grafico, premi «Rianalizza».\n\n"
+                   "«Tutto il file» annulla intervallo e banda; «Valori predefiniti» riporta tutto come "
+                   "nella CLI. L'analisi resta salvata nel Set: il .sdif accanto alla sorgente serve solo "
+                   "alla CLI o ad altri Set."),
+                 [this] { return static_cast<juce::Component*>(&pannelloAnalisi_); },
+                 [this] { schede_.setCurrentTabIndex(1); }, nullptr, {}});
+
+    v.push_back({u("Accordatura"),
+                 u("Premi «Accordatura…» o trascina un file .ascl, oppure un .kbm con lo .scl accanto "
+                   "(nella cartella tunings/ del repository). «12-TET» torna al temperamento equabile.\n\n"
+                   "Con il 12-TET la nota 60 suona il materiale alla sua altezza originale (il «riferimento»). "
+                   "Con un .ascl o un .kbm valgono le frequenze del file. Se usi l'accordatura di Live 12 "
+                   "con MPE, lascia qui il 12-TET: altrimenti l'intonazione si applica due volte."),
+                 [this] { return static_cast<juce::Component*>(&accordatura_); }, nullptr, nullptr, {}});
+
+    v.push_back({u("Suona"),
+                 standalone
+                     ? u("Collega una tastiera MIDI: in «Options → Audio/MIDI Settings…» scegli la scheda "
+                         "audio, 48 kHz e l'ingresso MIDI. Poi suona una nota.\n\n"
+                         "Qui sotto vedi le voci attive, gli oscillatori e quelli esclusi per capacità: "
+                         "in giallo quando il limite di oscillatori taglia qualcosa.")
+                     : u("Risintesi sta su una traccia MIDI: suona la tastiera o una clip.\n\n"
+                         "Qui sotto vedi le voci attive, gli oscillatori e quelli esclusi per capacità: "
+                         "in giallo quando il limite di oscillatori taglia qualcosa."),
+                 [this] { return static_cast<juce::Component*>(&contatori_); }, nullptr,
+                 [this] { return notaSuonata_; }, u("Suona una nota per vedere le voci attive.")});
+
+    v.push_back({u("I parametri"),
+                 u("Nella scheda «Parametri» ci sono tutti i controlli, gli stessi che l'host può "
+                   "automatizzare. I primi da provare:\n"
+                   "• Velocità di lettura: 0,5 raddoppia le durate senza trasporre; negativa legge al "
+                   "contrario; Sosta congela lo spettro.\n"
+                   "• Testina: libera (ogni nota parte da Posizione), posizione (la muovi tu) o trasporto "
+                   "(segue il tempo del Set).\n"
+                   "• I gruppi basso, medio e alto: livello, velocità, ritardo e trasposizione separati.\n"
+                   "• Densità, Equilibrio spettrale, Toni/soffio e il Pedale."),
+                 [this] { return static_cast<juce::Component*>(&schede_); },
+                 [this] { schede_.setCurrentTabIndex(0); }, nullptr, {}});
+
+    v.push_back({u("Varianti A-D"),
+                 u("«salva A» memorizza tutti i parametri nella variante A; il pulsante «A» li richiama. "
+                   "Le varianti si salvano nel Set insieme all'analisi, alla sorgente e all'accordatura."),
+                 [this] { return static_cast<juce::Component*>(&salva_[0]); }, nullptr, nullptr, {}});
+
+    v.push_back({u("Stato e file mancanti"),
+                 u("Qui vedi analisi, sorgente, accordatura e cartella progetto in uso. Se riapri un Set e "
+                   "un file non si trova, compare in rosso: il resto suona lo stesso. Imposta la cartella "
+                   "progetto o trascina di nuovo il file mancante."),
+                 [this] { return static_cast<juce::Component*>(&stato_); }, nullptr, nullptr, {}});
+
+    v.push_back({u("Fatto"),
+                 standalone
+                     ? u("Per tenere più stati usa «Esporta sessione…» e «Apri sessione…»; l'app ricorda "
+                         "l'ultimo stato alla chiusura.\n\nLa guida si riapre dal pulsante «?». I dettagli "
+                         "sono nel README di risintesi/.")
+                     : u("Salvando il Set, Live salva la sessione completa. Le uscite separate (Tonale, "
+                         "Rumore, Pedale, Originale) si prendono da una traccia audio con «Audio From».\n\n"
+                         "La guida si riapre dal pulsante «?». I dettagli sono nel README di risintesi/."),
+                 [this] { return static_cast<juce::Component*>(&guida_); }, nullptr, nullptr, {}});
+    return v;
 }

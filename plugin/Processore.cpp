@@ -91,6 +91,13 @@ std::unique_ptr<juce::PropertiesFile> impostazioni() {
     return std::make_unique<juce::PropertiesFile>(o);
 }
 
+bool senzaImpostazioni() {
+    return juce::SystemStats::getEnvironmentVariable("RISINTESI_SENZA_IMPOSTAZIONI", {}).isNotEmpty();
+}
+
+// Senza file di impostazioni la guida vista vale per il processo.
+std::atomic<bool> tutorialVistoInMemoria{false};
+
 std::string utf8(const juce::File& f) { return f.getFullPathName().toStdString(); }
 
 std::map<std::string, std::string> opzioniInMappa(const OpzioniAnalisi& op) {
@@ -174,7 +181,7 @@ ProcessoreRisintesi::ProcessoreRisintesi()
         jassert(grezzi_.back() != nullptr && ranged_.back() != nullptr);
     }
     eventi_.reserve(4096);
-    if (!juce::SystemStats::getEnvironmentVariable("RISINTESI_SENZA_IMPOSTAZIONI", {}).isNotEmpty()) {
+    if (!senzaImpostazioni()) {
         const juce::String c = impostazioni()->getValue("cartella_progetto");
         if (c.isNotEmpty() && juce::File::isAbsolutePath(c)) cartellaProgetto_ = juce::File(c);
     }
@@ -482,6 +489,21 @@ void ProcessoreRisintesi::impostaCartellaProgetto(const juce::File& cartella, bo
         p->saveIfNeeded();
     }
     imposta("cartella progetto: " + utf8(cartella));
+}
+
+bool ProcessoreRisintesi::tutorialVisto() const {
+    if (senzaImpostazioni()) return tutorialVistoInMemoria.load();
+    return impostazioni()->getBoolValue("tutorial_visto", false);
+}
+
+void ProcessoreRisintesi::segnaTutorialVisto(bool visto) {
+    if (senzaImpostazioni()) {
+        tutorialVistoInMemoria.store(visto);
+        return;
+    }
+    auto p = impostazioni();
+    p->setValue("tutorial_visto", visto);
+    p->saveIfNeeded();
 }
 
 juce::File ProcessoreRisintesi::cartellaProgetto() const {

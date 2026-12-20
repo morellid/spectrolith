@@ -153,6 +153,8 @@ Il Python impiega circa 7 s per lo stesso file.
 
 ## Usare il plugin in Live 12
 
+La prima volta che apri l'editor parte una **guida passo passo**: oscura la finestra tranne il controllo di cui parla, che resta usabile, e spiega in 11 passi cartella progetto, caricamento del suono, grafico, scheda *Analisi*, accordatura, note, parametri, varianti e stato. Nei passi che chiedono un'azione segna *✓ Fatto* quando l'hai fatta, ma si può sempre andare *Avanti*. Se chiudi la finestra a guida aperta, alla riapertura riprende dallo stesso passo. Con *Fine* o *Chiudi guida* non si riapre più da sola (il computer lo ricorda, come la cartella progetto): si riapre dall'inizio con il pulsante **?** in alto a destra.
+
 1. Metti Risintesi su una traccia MIDI.
 2. Imposta una volta per macchina la **cartella progetto** con il pulsante *Cartella progetto…*, cioè la radice di questo repository. Il plugin la ricorda e la usa per i percorsi relativi e per ritrovare i file spostati.
 3. Trascina sul plugin il WAV della sorgente: l'analisi parte in background (vedi [Analizzare dal plugin](#analizzare-dal-plugin)). In alternativa trascina un `.sdif` già fatto, oppure usa *Apri analisi…*. Se la sorgente indicata nell'analisi si trova, l'uscita *originale* la suona. Altrimenti trascina anche il WAV insieme all'`.sdif`: così diventa la sua sorgente e non si rianalizza.
@@ -339,6 +341,7 @@ I test end-to-end girano due volte: con l'SDIF scritto dal Python e con quello s
 | Rianalisi durante il play senza scatti | host di prova `rianalisi durante il play`; motore `modello sostituito mentre si suona` | Finché la rianalisi lavora si sentono entrambi i toni; dopo, solo 1500 Hz (500 Hz sotto 0,002) con la stessa voce. La differenza fra campioni consecutivi non supera mai quella del suono stabile. Al più 20 ms di silenzio. Senza la dissolvenza il test del motore misura un salto di 0,196 e fallisce. |
 | Annullamento | host di prova `analisi annullata` | Un minuto di rumore stereo annullato a metà: si ferma in meno di 500 ms (qui 4 ms) e resta il modello di prima. |
 | Opzioni con gli stessi nomi e predefiniti della CLI | test C++ `opzioni d'analisi` | Le 23 opzioni e i loro predefiniti coincidono con quelli di `risintesi analizza`; valori non validi danno un errore. |
+| Guida passo passo | host di prova `guida` | Si apre da sola con la guida non ancora vista. Ogni passo con un controllo lo mette in evidenza dentro la finestra, il riquadro del testo non lo copre e il controllo resta cliccabile. L'ultimo passo ha *Fine*. Chiusa la finestra a metà, riprende dallo stesso passo. Dopo *Chiudi guida* non si riapre da sola, e il pulsante *?* la riapre dal primo passo. Con `RISINTESI_SCHERMATA=cartella` il test salva una schermata per passo. |
 | Tempo d'analisi | test C++ `prestazioni` nella CI dei tre sistemi | 10 s stereo a 48 kHz, stampato nel log. Il test fallisce solo sopra 30 s; il requisito "pochi secondi" si legge dal tempo stampato. |
 
 
@@ -376,6 +379,7 @@ Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **W
 **1. Strumento**
 - [ ] Dopo il *Rescan* Risintesi compare fra i plug-in in *Controtempo*: VST3 e, su macOS, AU. **Win**: solo VST3, da `C:\Program Files\Common Files\VST3`.
 - [ ] Si carica su una traccia MIDI come strumento e l'editor si apre e si ridimensiona.
+- [ ] Alla prima apertura parte la guida. Nel passo *Cartella progetto* il pulsante in evidenza si può premere, e il passo diventa *✓ Fatto*. Trascinare un WAV a guida aperta lo analizza. Dopo *Chiudi guida*, un'altra istanza di Risintesi non la riapre; il pulsante *?* sì.
 
 **2. Note, CC, polifonia, MPE**
 - [ ] Accordo di 4 note: 4 testine gialle nell'editor, *voci 4*.

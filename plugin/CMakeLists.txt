@@ -22,7 +22,7 @@ juce_add_plugin(Risintesi
   AU_MAIN_TYPE kAudioUnitType_MusicDevice
   COPY_PLUGIN_AFTER_BUILD ${RISINTESI_COPIA_PLUGIN})
 
-set(SORGENTI_PLUGIN Processore.cpp Editor.cpp)
+set(SORGENTI_PLUGIN Processore.cpp Editor.cpp Tutorial.cpp)
 set(DEFINIZIONI_JUCE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 set(MODULI_JUCE juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_basics)
 

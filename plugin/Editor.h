@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "Processore.h"
+#include "Tutorial.h"
 
 #include <array>
 #include <functional>
@@ -96,11 +97,21 @@ private:
 
     ProcessoreRisintesi& p_;
     void scegliWavDaAnalizzare();
+    std::vector<PassoTutorial> passiTutorial();
+
+public:
+    // Apre la guida al passo indicato (la prima volta si apre da sola).
+    void apriTutorial(int passo = 0);
+    void chiudiTutorial(bool finita);
+    Tutorial* tutorial() const { return tutorial_.get(); }
+
+private:
 
     juce::TextButton analizza_{juce::String::fromUTF8("Analizza…")}, analisi_{juce::String::fromUTF8("Apri analisi…")},
         sorgente_{juce::String::fromUTF8("Sorgente…")}, accordatura_{juce::String::fromUTF8("Accordatura…")},
         dodiciTet_{"12-TET"}, sessione_{juce::String::fromUTF8("Apri sessione…")},
-        esporta_{juce::String::fromUTF8("Esporta sessione…")}, cartella_{juce::String::fromUTF8("Cartella progetto…")};
+        esporta_{juce::String::fromUTF8("Esporta sessione…")}, cartella_{juce::String::fromUTF8("Cartella progetto…")},
+        guida_{"?"};
     std::array<juce::TextButton, ris::N_VARIANTI> richiama_, salva_;
     juce::Label etichettaVarianti_{{}, "Varianti"};
     juce::TextEditor stato_;
@@ -112,6 +123,8 @@ private:
     std::unique_ptr<juce::FileChooser> scelta_;
     bool trascinamento_ = false;
     int versione_ = -1;
+    std::unique_ptr<Tutorial> tutorial_, daEliminare_;
+    bool notaSuonata_ = false; // per il passo «Suona» della guida
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorRisintesi)
 };

@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
+#include "Editor.h"
 #include "Processore.h"
 
 #include "risintesi/sessione.h"
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 
@@ -672,6 +674,7 @@ TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
 TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anche durante un'analisi") {
     CartellaTemporanea tmp;
     ProcessoreRisintesi p;
+    p.segnaTutorialVisto(); // la guida ha un test suo
     p.analizza(wavDueToni(tmp.dir));
     REQUIRE(p.attendiAnalisi(30000));
     p.impostaOpzioneAnalisi("banda-min", "300");
@@ -697,7 +700,78 @@ TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anch
     e.reset();
 }
 
+TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo dal pulsante «?»") {
+    ProcessoreRisintesi p;
+    p.segnaTutorialVisto(false);
+    p.impostaPassoTutorial(0);
+    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+    auto salva = [&](juce::Component& c, const juce::String& nome) {
+        if (cartella.isEmpty()) return;
+        juce::FileOutputStream out(juce::File(cartella).getChildFile(nome));
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(c.createComponentSnapshot(c.getLocalBounds()), out);
+    };
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
+        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        REQUIRE(ed != nullptr);
+        REQUIRE(ed->tutorial() != nullptr);
+        Tutorial& t = *ed->tutorial();
+        CHECK(t.passo() == 0);
+        CHECK(t.numeroPassi() >= 8);
+        CHECK(t.evidenza().isEmpty()); // benvenuto: nessun controllo in evidenza
+        CHECK(!t.indietro_.isEnabled());
+        salva(*e, "guida-0.png");
+        // Ogni passo con un bersaglio lo mette in evidenza dentro l'editor, il riquadro
+        // del testo non lo copre e resta dentro la finestra.
+        for (int i = 1; i < t.numeroPassi(); ++i) {
+            t.avanti_.onClick();
+            CHECK(t.passo() == i);
+            CHECK(p.passoTutorial() == i);
+            if (t.passoCorrente().bersaglio) {
+                CHECK(!t.evidenza().isEmpty());
+                CHECK(!t.riquadro().intersects(t.evidenza()));
+                // Il controllo in evidenza resta cliccabile, il resto è coperto.
+                CHECK(!t.hitTest(t.evidenza().getCentreX(), t.evidenza().getCentreY()));
+            }
+            CHECK(e->getLocalBounds().contains(t.riquadro()));
+            salva(*e, "guida-" + juce::String(i) + ".png");
+        }
+        CHECK(t.avanti_.getButtonText() == "Fine");
+        // La finestra si chiude a guida aperta: alla riapertura riprende dallo stesso passo.
+        t.vaiA(3);
+    }
+    CHECK(!p.tutorialVisto());
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
+        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        REQUIRE(ed->tutorial() != nullptr);
+        CHECK(ed->tutorial()->passo() == 3);
+        ed->tutorial()->chiudi_.onClick();
+        CHECK(ed->tutorial() == nullptr);
+        CHECK(p.tutorialVisto());
+    }
+    {
+        // Già vista: non si apre da sola, ma il pulsante «?» la riapre dall'inizio.
+        std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
+        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        CHECK(ed->tutorial() == nullptr);
+        auto* guida = dynamic_cast<juce::Button*>(e->findChildWithID("guida"));
+        REQUIRE(guida != nullptr);
+        guida->onClick();
+        REQUIRE(ed->tutorial() != nullptr);
+        CHECK(ed->tutorial()->passo() == 0);
+    }
+}
+
 int main(int argc, char** argv) {
+    // Le impostazioni della macchina (cartella progetto, guida vista) restano fuori dai test.
+#if JUCE_WINDOWS
+    _putenv_s("RISINTESI_SENZA_IMPOSTAZIONI", "1");
+#else
+    setenv("RISINTESI_SENZA_IMPOSTAZIONI", "1", 1);
+#endif
     juce::ScopedJuceInitialiser_GUI juce;
     doctest::Context c(argc, argv);
     return c.run();

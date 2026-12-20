@@ -64,6 +64,15 @@ public:
     void impostaCartellaProgetto(const juce::File& cartella, bool ricorda = true);
     juce::File cartellaProgetto() const;
 
+    // Guida passo passo dell'editor. «Vista» si ricorda per macchina, come la
+    // cartella progetto: la guida si apre da sola solo la prima volta.
+    // Con RISINTESI_SENZA_IMPOSTAZIONI resta in memoria (test, CI).
+    bool tutorialVisto() const;
+    void segnaTutorialVisto(bool visto = true);
+    // Passo a cui riprendere se la finestra si chiude a guida aperta.
+    int passoTutorial() const { return passoTutorial_.load(); }
+    void impostaPassoTutorial(int passo) { passoTutorial_.store(passo); }
+
     // --- Analisi dal plugin: su un thread in background, mai su quello audio ---
     // Finché l'analisi non è pronta si sente la precedente; poi il modello
     // cambia senza scatti (Motore::sostituisciModello) e l'SDIF si incorpora
@@ -126,6 +135,7 @@ private:
     std::string messaggio_;
     juce::File cartellaProgetto_;
     std::atomic<int> versione_{0};
+    std::atomic<int> passoTutorial_{0};
 
     std::unique_ptr<LavoroAnalisi> lavoro_;
     std::atomic<double> avanzamento_{-1.0};
