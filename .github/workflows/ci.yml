@@ -187,6 +187,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: spectrolith-*
@@ -199,5 +200,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes \
+          sed "s/VERSION/${GITHUB_REF_NAME}/g" packaging/release-notes.md > note.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file note.md --generate-notes \
             --title "Spectrolith $GITHUB_REF_NAME" spectrolith-*-"$GITHUB_REF_NAME".zip
