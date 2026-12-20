@@ -6,6 +6,10 @@ url: https://morellid.github.io
 baseurl: /spectrolith
 repo: https://github.com/morellid/spectrolith
 releases: https://github.com/morellid/spectrolith/releases/latest
+# Analytics: PostHog senza cookie sul cloud UE. Chiave pubblica del progetto (phc_...);
+# vuota = nessuno script di analytics.
+posthog_key: phc_kUZf8Ggj7ryXraxCBioaNuEjVxTu4xzPfScsRJGwN9X5
+posthog_host: https://eu.i.posthog.com
 markdown: kramdown
 kramdown:
   input: GFM
