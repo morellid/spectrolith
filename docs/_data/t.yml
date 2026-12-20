@@ -1,0 +1,22 @@
+en:
+  features: Features
+  install: Install
+  guide: Guide
+  source: Source
+  download: Download
+  tagline: Spectral resynthesis instrument
+  footer: Free software under the GNU AGPL v3. Made for the album <i>Controtempo - Pianeti</i>, useful for any recorded sound.
+  skip: Skip to content
+  other: Italiano
+  other_short: IT
+it:
+  features: Funzioni
+  install: Installa
+  guide: Guida
+  source: Codice
+  download: Scarica
+  tagline: Strumento di risintesi spettrale
+  footer: Software libero sotto GNU AGPL v3. Nato per l'album <i>Controtempo - Pianeti</i>, utile per qualsiasi suono registrato.
+  skip: Vai al contenuto
+  other: English
+  other_short: EN

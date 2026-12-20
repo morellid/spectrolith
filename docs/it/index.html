@@ -1,0 +1,105 @@
+---
+layout: default
+lang: it
+ref: home
+description: Spectrolith analizza un suono registrato in parziali e rumore, poi lo suona come strumento polifonico. VST3, AU e app autonoma, gratuito e open source.
+---
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Scomponi un suono in parziali. Suonalo come uno strumento.</h1>
+      <p class="lead">Spectrolith analizza una registrazione in parziali (singole frequenze che cambiano nel tempo) più un residuo di rumore, poi la risintetizza sotto le tue dita: velocità indipendente dall'altezza, intonazioni microtonali, tre gruppi di parziali.</p>
+      <div class="actions">
+        <a class="btn primary" href="{{ site.releases }}">Scarica per macOS, Windows, Linux</a>
+        <a class="btn" href="{{ '/it/install.html' | relative_url }}">Come installarlo</a>
+      </div>
+      <p class="meta">VST3 · AU · app autonoma · gratuito e open source (AGPL v3)</p>
+    </div>
+    <div class="hero-mark">{% include logo.svg %}</div>
+  </div>
+  {% include partials.svg %}
+</section>
+
+<section class="shot">
+  <div class="wrap">
+    <figure>
+      <img class="screen" src="{{ '/assets/img/it-parametri.webp' | relative_url }}" width="1400" height="1044" alt="La finestra di Spectrolith: in alto i pulsanti per analizzare e accordare, il grafico tempo-frequenza delle parziali di un suono e, sotto, la scheda Parametri.">
+      <figcaption>Un suono analizzato in 647 parziali: ogni linea del grafico è una di loro.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="wrap">
+    <p class="eyebrow">Funzioni</p>
+    <h2>Tempo, altezza e timbro, ognuno sul suo controllo</h2>
+    <p class="intro">Una volta analizzato il suono, Spectrolith non riproduce più dei campioni: lo ricostruisce dalle sue parziali, così puoi cambiare una dimensione senza trascinarti dietro le altre.</p>
+    <div class="cards">
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 28h32M4 20h20M4 12h10"/><path d="M28 14l6 6-6 6"/></svg>
+        <h3>Velocità indipendente dall'altezza</h3>
+        <p>Leggi un suono a metà velocità, congelalo o fallo andare all'indietro, senza trasporlo. La testina può essere libera, mossa a mano o seguire il trasporto dell'host.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 32V8M14 32V14M22 32V6M30 32V18"/><circle cx="30" cy="12" r="3"/></svg>
+        <h3>Ogni nota traspone</h3>
+        <p>Suoni il materiale dalla tastiera, in 12-TET o in qualsiasi intonazione microtonale: Scala <code>.scl</code> + <code>.kbm</code>, Ableton <code>.ascl</code>, o l'intonazione MPE dell'host.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 30c8-1 14-3 32-4M4 20c10-1 16-3 32-5M4 10c12-1 18-3 32-6"/></svg>
+        <h3>Tre gruppi di parziali</h3>
+        <p>Parziali basse, medie e alte hanno ognuna livello, velocità, ritardo, scarto e trasposizione. Lascia andare via le alte mentre le basse restano ferme.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 34V20M13 34V12M20 34V16M27 34V8M34 34V24"/></svg>
+        <h3>Modella lo spettro</h3>
+        <p>La densità dirada le parziali, l'equilibrio spettrale le inclina, pari/dispari e toni/soffio regolano il rapporto tra armoniche e rumore.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h5l3-10 5 20 5-20 5 20 3-10h6"/></svg>
+        <h3>Pulsazioni e modulazioni</h3>
+        <p>Riattacca il suono dai suoi stessi attacchi o da un clock sincronizzato all'host, con due LFO e una matrice di modulazione (velocity, pressione, slide, ruota).</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="8" width="30" height="24" rx="3"/><path d="M12 14v12M20 14v12M28 14v12"/></svg>
+        <h3>Pedale e uscite separate</h3>
+        <p>Un pedale puro all'altezza di riferimento del materiale, e uscite separate per parte tonale, rumore, pedale e originale, pronte per il mixer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Formati</p>
+    <h2>Nel DAW, da solo o dalla riga di comando</h2>
+    <p class="intro">L'analisi gira in background e si salva dentro il progetto. È scritta in SDIF standard, quindi la leggono anche SPEAR, AudioSculpt e libsdif.</p>
+    <div class="formats">
+      <div class="format"><b>VST3</b><span>macOS, Windows, Linux</span></div>
+      <div class="format"><b>AU</b><span>macOS: Logic, GarageBand, Live</span></div>
+      <div class="format"><b>App autonoma</b><span>macOS e Windows, con ingresso MIDI</span></div>
+      <div class="format"><b>CLI</b><span><code>spectrolith-render</code>: analizza e rende in WAV, anche a stem</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Per iniziare</p>
+    <h2>Tre passi fino alla prima nota</h2>
+    <div class="steps">
+      <div class="step"><h3>Scarica</h3><p>Prendi lo zip per il tuo sistema dall'<a href="{{ site.releases }}">ultima release</a>.</p></div>
+      <div class="step"><h3>Installa e sblocca</h3><p>Copia i plugin nelle loro cartelle e togli il blocco che macOS o Windows mettono sui file non firmati. <a href="{{ '/it/install.html' | relative_url }}">Passo per passo</a>.</p></div>
+      <div class="step"><h3>Trascina un WAV e suona</h3><p>Metti Spectrolith su una traccia MIDI, trascina un suono sulla finestra, suona. Una guida integrata ti accompagna nel resto. <a href="{{ '/it/guide.html' | relative_url }}">Leggi la guida</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="callout">
+      <p><strong>Spectrolith non è firmato da Apple né da Microsoft.</strong> Ogni pacchetto è compilato dalla CI pubblica a partire dal codice pubblico, ma la prima volta il sistema lo blocca. Un comando nel Terminale su macOS, due clic su Windows.</p>
+      <a class="btn" href="{{ '/it/install.html' | relative_url }}#aprirlo-su-macos">Come aprirlo</a>
+    </div>
+  </div>
+</section>

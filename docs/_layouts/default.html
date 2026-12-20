@@ -1,0 +1,59 @@
+{%- assign t = site.data.t[page.lang] -%}
+{%- assign other_lang = "it" -%}{%- if page.lang == "it" -%}{%- assign other_lang = "en" -%}{%- endif -%}
+{%- assign other = site.pages | where: "ref", page.ref | where: "lang", other_lang | first -%}
+{%- assign home = "/" -%}{%- if page.lang == "it" -%}{%- assign home = "/it/" -%}{%- endif -%}
+<!doctype html>
+<html lang="{{ page.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page.title %}{{ page.title }} · {% endif %}Spectrolith</title>
+<meta name="description" content="{{ page.description | default: site.description }}">
+<link rel="icon" href="{{ '/assets/img/favicon.svg' | relative_url }}" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+{%- if other %}
+<link rel="alternate" hreflang="{{ other_lang }}" href="{{ other.url | absolute_url }}">
+<link rel="alternate" hreflang="{{ page.lang }}" href="{{ page.url | absolute_url }}">
+{%- endif %}
+{%- if page.ref == "home" and page.lang == "en" %}
+<script>
+  // Prima visita da un sistema in italiano: porta alla versione italiana, una volta sola.
+  try {
+    if (!localStorage.getItem("spectrolith-lang") && (navigator.language || "").toLowerCase().startsWith("it")) {
+      localStorage.setItem("spectrolith-lang", "it");
+      location.replace("{{ '/it/' | relative_url }}");
+    }
+  } catch (e) {}
+</script>
+{%- endif %}
+</head>
+<body>
+<a class="skip" href="#main">{{ t.skip }}</a>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="{{ home | relative_url }}">{% include logo.svg %}<span>spectrolith</span></a>
+    <nav aria-label="Menu">
+      <a href="{{ home | relative_url }}#features">{{ t.features }}</a>
+      <a href="{{ home | relative_url }}install.html"{% if page.ref == "install" %} aria-current="page"{% endif %}>{{ t.install }}</a>
+      <a href="{{ home | relative_url }}guide.html"{% if page.ref == "guide" %} aria-current="page"{% endif %}>{{ t.guide }}</a>
+      <a href="{{ site.repo }}">GitHub</a>
+      {%- if other %}
+      <a class="lang" href="{{ other.url | relative_url }}" hreflang="{{ other_lang }}" lang="{{ other_lang }}" onclick="try{localStorage.setItem('spectrolith-lang','{{ other_lang }}')}catch(e){}"><span aria-hidden="true">{{ t.other_short }}</span><span class="sr">{{ t.other }}</span></a>
+      {%- endif %}
+    </nav>
+  </div>
+</header>
+<main id="main">
+{{ content }}
+</main>
+<footer class="bottom">
+  <div class="wrap bottom-row">
+    <p>{{ t.footer }}</p>
+    <p><a href="{{ site.repo }}">GitHub</a> · <a href="{{ site.releases }}">{{ t.download }}</a> · <a href="{{ site.repo }}/blob/main/LICENSE">AGPL v3</a></p>
+  </div>
+</footer>
+</body>
+</html>
