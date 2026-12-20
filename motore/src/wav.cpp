@@ -1,4 +1,5 @@
 #include "risintesi/wav.h"
+#include "risintesi/lingua.h"
 #include "risintesi/percorsi.h"
 #include "risintesi/analisi.h"
 
@@ -32,7 +33,7 @@ void scrivi16(std::ofstream& f, std::uint16_t v) {
 AudioWav leggiWav(const std::string& percorso) {
     const std::vector<std::uint8_t> d = leggiFileBinario(percorso);
     if (d.size() < 12 || std::memcmp(d.data(), "RIFF", 4) != 0 || std::memcmp(d.data() + 8, "WAVE", 4) != 0)
-        throw std::runtime_error("non è un file WAV: " + percorso);
+        throw std::runtime_error(trf("non è un file WAV: {}", {percorso}));
     std::size_t pos = 12;
     int formato = 0, canali = 0, bit = 0;
     double frequenza = 0;
@@ -54,9 +55,9 @@ AudioWav leggiWav(const std::string& percorso) {
         }
         pos += 8 + dim + (dim & 1);
     }
-    if (!dati || canali <= 0 || frequenza <= 0) throw std::runtime_error("WAV senza formato o dati: " + percorso);
+    if (!dati || canali <= 0 || frequenza <= 0) throw std::runtime_error(trf("WAV senza formato o dati: {}", {percorso}));
     if (!((formato == 1 && (bit == 16 || bit == 24 || bit == 32)) || (formato == 3 && bit == 32)))
-        throw std::runtime_error("formato WAV non gestito (serve PCM 16/24/32 o float 32): " + percorso);
+        throw std::runtime_error(trf("formato WAV non gestito (serve PCM 16/24/32 o float 32): {}", {percorso}));
     const std::size_t larghezza = std::size_t(bit / 8);
     const std::size_t n = byteDati / (larghezza * std::size_t(canali));
     AudioWav a;
@@ -84,9 +85,9 @@ AudioWav leggiWav(const std::string& percorso) {
 }
 
 void scriviWav(const std::string& percorso, const AudioWav& a, int bit) {
-    if (bit != 16 && bit != 24 && bit != 32) throw std::runtime_error("profondità non gestita");
+    if (bit != 16 && bit != 24 && bit != 32) throw std::runtime_error(tr("profondità non gestita"));
     std::ofstream f(percorsoFs(percorso), std::ios::binary);
-    if (!f) throw std::runtime_error("impossibile scrivere " + percorso);
+    if (!f) throw std::runtime_error(trf("impossibile scrivere {}", {percorso}));
     const std::uint16_t canali = std::uint16_t(a.canali.size());
     const std::uint32_t n = std::uint32_t(a.campioni());
     const std::uint16_t larghezza = std::uint16_t(bit / 8);
@@ -123,7 +124,7 @@ void scriviWav(const std::string& percorso, const AudioWav& a, int bit) {
         f.write(riga.data(), std::streamsize(riga.size()));
     }
     if (byteDati & 1) f.put('\0');
-    if (!f) throw std::runtime_error("errore di scrittura " + percorso);
+    if (!f) throw std::runtime_error(trf("errore di scrittura: {}", {percorso}));
 }
 
 } // namespace ris

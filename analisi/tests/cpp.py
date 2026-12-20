@@ -34,7 +34,11 @@ def render_bin() -> Path:
 
 
 def cli(*argomenti: str | Path) -> subprocess.CompletedProcess[str]:
-    r = subprocess.run([str(render_bin()), *map(str, argomenti)], capture_output=True, text=True, encoding="utf-8")
+    # Messaggi e rapporti in italiano, come le attese dei test; l'inglese è provato a parte.
+    ambiente = {**os.environ, "RISINTESI_LINGUA": "it"}
+    r = subprocess.run(
+        [str(render_bin()), *map(str, argomenti)], capture_output=True, text=True, encoding="utf-8", env=ambiente
+    )
     assert r.returncode == 0, f"risintesi-render {argomenti[0]} fallito:\n{r.stdout}\n{r.stderr}"
     return r
 

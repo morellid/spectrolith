@@ -101,6 +101,9 @@ public:
     ris::Sessione sessioneCorrente() const;
     ris::RapportoDipendenze rapporto() const;
     std::string ultimoMessaggio() const;
+    // L'editor mostra nella scheda Analisi solo i messaggi dell'analisi.
+    enum class TipoMessaggio { Generico, Analisi, ErroreAnalisi };
+    TipoMessaggio tipoUltimoMessaggio() const;
     // Aumenta quando cambiano analisi, sorgente, accordatura o dipendenze.
     int versione() const { return versione_.load(); }
 
@@ -121,7 +124,7 @@ private:
     void applicaValori(const ris::ValoriParametri& valori);
     ris::ValoriParametri valoriAttuali() const;
     std::vector<std::string> radici() const;
-    void imposta(std::string messaggio);
+    void imposta(std::string messaggio, TipoMessaggio tipo = TipoMessaggio::Generico);
 
     juce::AudioProcessorValueTreeState parametri_;
     std::vector<std::atomic<float>*> grezzi_;
@@ -133,6 +136,7 @@ private:
     ris::Sessione sessione_;
     ris::RapportoDipendenze rapporto_;
     std::string messaggio_;
+    TipoMessaggio tipoMessaggio_ = TipoMessaggio::Generico;
     juce::File cartellaProgetto_;
     std::atomic<int> versione_{0};
     std::atomic<int> passoTutorial_{0};

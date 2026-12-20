@@ -6,6 +6,7 @@
 #include "Editor.h"
 #include "Processore.h"
 
+#include "risintesi/lingua.h"
 #include "risintesi/sessione.h"
 #include "risintesi/wav.h"
 
@@ -187,6 +188,26 @@ std::vector<std::uint8_t> wavProva(const juce::File& f, double hz) {
 }
 
 } // namespace
+
+// Cambia la lingua per un test e la rimette com'era.
+struct ScopedLingua {
+    explicit ScopedLingua(const char* codice) : prima_(ris::lingua()) {
+#if JUCE_WINDOWS
+        _putenv_s("RISINTESI_LINGUA", codice);
+#else
+        setenv("RISINTESI_LINGUA", codice, 1);
+#endif
+    }
+    ~ScopedLingua() {
+#if JUCE_WINDOWS
+        _putenv_s("RISINTESI_LINGUA", "it");
+#else
+        setenv("RISINTESI_LINGUA", "it", 1);
+#endif
+        ris::impostaLingua(prima_);
+    }
+    ris::Lingua prima_;
+};
 
 TEST_CASE("parametri esposti all'host nell'ordine e con gli id della tabella") {
     ProcessoreRisintesi p;
@@ -738,7 +759,7 @@ TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo d
             CHECK(e->getLocalBounds().contains(t.riquadro()));
             salva(*e, "guida-" + juce::String(i) + ".png");
         }
-        CHECK(t.avanti_.getButtonText() == "Fine");
+        CHECK(t.avanti_.getButtonText() == trUi("Fine"));
         // La finestra si chiude a guida aperta: alla riapertura riprende dallo stesso passo.
         t.vaiA(3);
     }
@@ -765,12 +786,69 @@ TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo d
     }
 }
 
+TEST_CASE("lingua: inglese per default, italiano se il sistema è in italiano, nessun testo senza traduzione") {
+    CHECK(ris::linguaDaCodice("it") == ris::Lingua::Italiano);
+    CHECK(ris::linguaDaCodice("it_IT.UTF-8") == ris::Lingua::Italiano);
+    CHECK(ris::linguaDaCodice("it-CH") == ris::Lingua::Italiano);
+    CHECK(ris::linguaDaCodice("Italian") == ris::Lingua::Italiano);
+    CHECK(ris::linguaDaCodice("en") == ris::Lingua::Inglese);
+    CHECK(ris::linguaDaCodice("de_DE") == ris::Lingua::Inglese);
+    CHECK(ris::linguaDaCodice("") == ris::Lingua::Inglese);
+    CHECK(ris::linguaDaCodice("C") == ris::Lingua::Inglese);
+
+    // In inglese: si apre l'editor, si percorre la guida e si provocano i messaggi
+    // principali. Ogni testo passato per tr() deve avere la traduzione.
+    CartellaTemporanea tmp;
+    ScopedLingua inglese("en");
+    ris::azzeraTestiSenzaTraduzione();
+    ProcessoreRisintesi p;
+    CHECK(ris::lingua() == ris::Lingua::Inglese);
+    CHECK(p.parametro(ris::P_VELOCITA)->getName(100) == "Playback speed");
+    CHECK(p.parametro(ris::P_G1_LIVELLO_DB)->getName(100) == "Level (low)");
+    CHECK(p.getBus(false, 0)->getName() == "Main");
+    p.segnaTutorialVisto(false);
+    p.analizza(wavDueToni(tmp.dir));
+    REQUIRE(p.attendiAnalisi(30000));
+    CHECK(p.ultimoMessaggio().rfind("analysis ready", 0) == 0);
+    p.caricaFile(tmp.dir.getChildFile("manca.sdif"));
+    p.caricaFile(tmp.dir.getChildFile("x.txt"));
+    p.salvaVariante(0);
+    p.richiamaVariante(0);
+    CHECK(!p.impostaOpzioneAnalisi("finestra-ms", "1").empty());
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
+        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        REQUIRE(ed->tutorial() != nullptr);
+        Tutorial& t = *ed->tutorial();
+        CHECK(t.avanti_.getButtonText() == "Next");
+        for (int i = 1; i < t.numeroPassi(); ++i) t.avanti_.onClick();
+        CHECK(t.avanti_.getButtonText() == "Finish");
+        const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+        if (cartella.isNotEmpty()) {
+            t.vaiA(0);
+            juce::FileOutputStream out(juce::File(cartella).getChildFile("guida-en-0.png"));
+            out.setPosition(0);
+            out.truncate();
+            juce::PNGImageFormat().writeImageToStream(e->createComponentSnapshot(e->getLocalBounds()), out);
+        }
+    }
+    const auto mancanti = ris::testiSenzaTraduzione();
+    for (const auto& m : mancanti) MESSAGE("senza traduzione: " << m);
+    CHECK(mancanti.empty());
+}
+
 int main(int argc, char** argv) {
     // Le impostazioni della macchina (cartella progetto, guida vista) restano fuori dai test.
 #if JUCE_WINDOWS
     _putenv_s("RISINTESI_SENZA_IMPOSTAZIONI", "1");
 #else
     setenv("RISINTESI_SENZA_IMPOSTAZIONI", "1", 1);
+#endif
+    // I test leggono i messaggi in italiano; l'inglese ha un test suo.
+#if JUCE_WINDOWS
+    _putenv_s("RISINTESI_LINGUA", "it");
+#else
+    setenv("RISINTESI_LINGUA", "it", 1);
 #endif
     juce::ScopedJuceInitialiser_GUI juce;
     doctest::Context c(argc, argv);

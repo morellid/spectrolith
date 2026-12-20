@@ -1,5 +1,8 @@
 #include "Editor.h"
 
+#include "risintesi/lingua.h"
+
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -18,6 +21,10 @@ bool estensioneAccettata(const juce::String& percorso) {
 }
 
 } // namespace
+
+juce::String trUi(const std::string& italiano) { return juce::String::fromUTF8(ris::tr(italiano).c_str()); }
+juce::String trUi(const char* italiano) { return trUi(std::string(italiano)); }
+juce::String ui(const std::string& testo) { return juce::String::fromUTF8(testo.c_str()); }
 
 // --- Traiettorie ---
 
@@ -130,14 +137,14 @@ void Traiettorie::paint(juce::Graphics& g) {
     if (avanzamento >= 0.0) {
         g.setColour(ACCENTO);
         g.setFont(13.0f);
-        g.drawText(juce::String::fromUTF8("Analisi in corso… ") + juce::String(int(avanzamento * 100)) + "%" +
-                       (modello_ ? juce::String::fromUTF8(" — si sente quella di prima") : juce::String()),
+        g.drawText(ui(ris::trf("Analisi in corso… {}%", {std::to_string(int(avanzamento * 100))})) +
+                       (modello_ ? trUi(" — si sente quella di prima") : juce::String()),
                    getLocalBounds().reduced(6).removeFromTop(18), juce::Justification::right);
         g.fillRect(0.0f, float(getHeight() - 3), float(getWidth() * avanzamento), 3.0f);
     }
     if (!modello_) {
         g.setColour(TESTO.withAlpha(0.6f));
-        g.drawText(juce::String::fromUTF8("Trascina qui un WAV da analizzare, o un'analisi .sdif (anche sessioni e accordature)"),
+        g.drawText(trUi("Trascina qui un WAV da analizzare, o un'analisi .sdif (anche sessioni e accordature)"),
                    getLocalBounds(), juce::Justification::centred);
         return;
     }
@@ -173,10 +180,10 @@ void Traiettorie::paint(juce::Graphics& g) {
 
 PannelloAnalisi::PannelloAnalisi(ProcessoreRisintesi& p) : p_(p) {
     for (auto* b : {&analizza_, &rianalizza_, &annulla_, &tutto_, &predefiniti_, &salva_}) addAndMakeVisible(*b);
-    analizza_.setTooltip(juce::String::fromUTF8("Sceglie un WAV e lo analizza con le opzioni qui sotto"));
-    rianalizza_.setTooltip(juce::String::fromUTF8("Rianalizza la sorgente con le opzioni qui sotto"));
-    tutto_.setTooltip(juce::String::fromUTF8("Torna a tutto il file e a tutta la banda (inizio, fine, banda)"));
-    salva_.setTooltip(juce::String::fromUTF8("L'analisi è già nello stato del Set; questo la scrive anche come file"));
+    analizza_.setTooltip(trUi("Sceglie un WAV e lo analizza con le opzioni qui sotto"));
+    rianalizza_.setTooltip(trUi("Rianalizza la sorgente con le opzioni qui sotto"));
+    tutto_.setTooltip(trUi("Torna a tutto il file e a tutta la banda (inizio, fine, banda)"));
+    salva_.setTooltip(trUi("L'analisi è già nello stato del Set; questo la scrive anche come file"));
     analizza_.onClick = [this] {
         if (onAnalizza) onAnalizza();
     };
@@ -190,11 +197,11 @@ PannelloAnalisi::PannelloAnalisi(ProcessoreRisintesi& p) : p_(p) {
         op.bandaMin = predefinite.bandaMin;
         op.bandaMax = predefinite.bandaMax;
         p_.impostaOpzioniAnalisi(op);
-        avviso(juce::String::fromUTF8("tutto il file e tutta la banda: premi Rianalizza"));
+        avviso(trUi("tutto il file e tutta la banda: premi Rianalizza"));
     };
     predefiniti_.onClick = [this] {
         p_.impostaOpzioniAnalisi(ris::OpzioniAnalisi{});
-        avviso(juce::String::fromUTF8("valori predefiniti della CLI: premi Rianalizza"));
+        avviso(trUi("valori predefiniti della CLI: premi Rianalizza"));
     };
     salva_.onClick = [this] { avviso(juce::String::fromUTF8(p_.salvaAnalisiAccanto().c_str())); };
     addChildComponent(barra_);
@@ -202,28 +209,29 @@ PannelloAnalisi::PannelloAnalisi(ProcessoreRisintesi& p) : p_(p) {
     annulla_.setEnabled(false);
     avviso_.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(avviso_);
-    avviso(juce::String::fromUTF8("Trascina un rettangolo sul grafico per scegliere intervallo e banda, poi Rianalizza."));
+    avviso(trUi("Trascina un rettangolo sul grafico per scegliere intervallo e banda, poi Rianalizza."));
 
     for (const auto& d : ris::descrizioneOpzioni()) {
         Riga r;
         r.nome = d.nome;
-        const juce::String unita = d.unita.empty() ? juce::String() : " (" + juce::String::fromUTF8(d.unita.c_str()) + ")";
-        r.etichetta = std::make_unique<juce::Label>(juce::String(), juce::String::fromUTF8(d.etichetta.c_str()) + unita);
-        const juce::String aiuto = "--" + juce::String(d.nome) + ": " + juce::String::fromUTF8(d.aiuto.c_str());
+        r.scelte = d.scelte;
+        const juce::String unita = d.unita.empty() ? juce::String() : " (" + ui(ris::trDato(d.unita)) + ")";
+        r.etichetta = std::make_unique<juce::Label>(juce::String(), trUi(d.etichetta) + unita);
+        const juce::String aiuto = "--" + juce::String(d.nome) + ": " + trUi(d.aiuto);
         r.etichetta->setTooltip(aiuto);
         contenuto_.addAndMakeVisible(*r.etichetta);
         const std::size_t indice = righe_.size();
         if (!d.scelte.empty()) {
             r.scelta = std::make_unique<juce::ComboBox>();
             for (std::size_t k = 0; k < d.scelte.size(); ++k)
-                r.scelta->addItem(juce::String::fromUTF8(d.scelte[k].c_str()), int(k) + 1);
+                r.scelta->addItem(ui(ris::trDato(d.scelte[k])), int(k) + 1);
             r.scelta->setTooltip(aiuto);
             r.scelta->onChange = [this, indice] { conferma(indice); };
             contenuto_.addAndMakeVisible(*r.scelta);
         } else {
             r.testo = std::make_unique<juce::TextEditor>();
             r.testo->setTooltip(aiuto);
-            if (d.facoltativo) r.testo->setTextToShowWhenEmpty("automatico", TESTO.withAlpha(0.4f));
+            if (d.facoltativo) r.testo->setTextToShowWhenEmpty(trUi("automatico"), TESTO.withAlpha(0.4f));
             r.testo->onReturnKey = [this, indice] { conferma(indice); };
             r.testo->onFocusLost = [this, indice] { conferma(indice); };
             contenuto_.addAndMakeVisible(*r.testo);
@@ -244,7 +252,14 @@ void PannelloAnalisi::avviso(const juce::String& testo, bool errore) {
 
 void PannelloAnalisi::conferma(std::size_t indice) {
     Riga& r = righe_[indice];
-    const std::string valore = r.scelta ? r.scelta->getText().toStdString() : r.testo->getText().trim().toStdString();
+    std::string valore;
+    if (r.scelta) {
+        const int k = r.scelta->getSelectedItemIndex();
+        if (k < 0 || k >= int(r.scelte.size())) return;
+        valore = r.scelte[std::size_t(k)];
+    } else {
+        valore = r.testo->getText().trim().toStdString();
+    }
     const std::string errore = p_.impostaOpzioneAnalisi(r.nome, valore);
     if (!errore.empty()) {
         avviso(juce::String::fromUTF8(errore.c_str()), true);
@@ -260,7 +275,9 @@ void PannelloAnalisi::aggiornaValori() {
     for (auto& r : righe_) {
         const juce::String v = juce::String::fromUTF8(ris::opzioneComeTesto(op, r.nome).c_str());
         if (r.scelta) {
-            if (r.scelta->getText() != v) r.scelta->setText(v, juce::dontSendNotification);
+            const auto it = std::find(r.scelte.begin(), r.scelte.end(), v.toStdString());
+            const int k = it == r.scelte.end() ? -1 : int(it - r.scelte.begin());
+            if (r.scelta->getSelectedItemIndex() != k) r.scelta->setSelectedItemIndex(k, juce::dontSendNotification);
         } else if (!r.testo->hasKeyboardFocus(true) && r.testo->getText() != v) {
             r.testo->setText(v, false);
         }
@@ -275,8 +292,9 @@ void PannelloAnalisi::timerCallback() {
     annulla_.setEnabled(inCorso);
     if (p_.versione() != versione_) {
         aggiornaValori();
-        const std::string m = p_.ultimoMessaggio();
-        if (m.rfind("analisi", 0) == 0) avviso(juce::String::fromUTF8(m.c_str()), m.find("non riuscita") != std::string::npos);
+        const auto tipo = p_.tipoUltimoMessaggio();
+        if (tipo != ProcessoreRisintesi::TipoMessaggio::Generico)
+            avviso(juce::String::fromUTF8(p_.ultimoMessaggio().c_str()), tipo == ProcessoreRisintesi::TipoMessaggio::ErroreAnalisi);
     }
 }
 
@@ -315,10 +333,10 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
     : juce::AudioProcessorEditor(p), p_(p), traiettorie_(p), pannelloAnalisi_(p) {
     for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_, &guida_})
         addAndMakeVisible(*b);
-    guida_.setTooltip("Guida passo passo: come si usa Risintesi");
+    guida_.setTooltip(trUi("Guida passo passo: come si usa Spectrolith"));
     guida_.setComponentID("guida");
     guida_.onClick = [this] { apriTutorial(0); };
-    analizza_.setTooltip(juce::String::fromUTF8("Analizza un WAV qui, in background: le opzioni sono nella scheda Analisi"));
+    analizza_.setTooltip(trUi("Analizza un WAV qui, in background: le opzioni sono nella scheda Analisi"));
     analizza_.onClick = [this] { scegliWavDaAnalizzare(); };
     pannelloAnalisi_.onAnalizza = [this] { scegliWavDaAnalizzare(); };
     traiettorie_.onSelezione = [this](double t0, double t1, double f0, double f1) {
@@ -329,34 +347,34 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
         op.bandaMax = std::round(f1);
         p_.impostaOpzioniAnalisi(op);
         pannelloAnalisi_.aggiornaValori();
-        pannelloAnalisi_.avviso(juce::String::fromUTF8("intervallo ") + juce::String(op.inizio, 3) + "-" + juce::String(op.fine, 3) +
-                                " s, banda " + juce::String(int(op.bandaMin)) + "-" + juce::String(int(op.bandaMax)) +
-                                " Hz: premi Rianalizza");
+        pannelloAnalisi_.avviso(ui(ris::trf("intervallo {}-{} s, banda {}-{} Hz: premi Rianalizza",
+                                              {juce::String(op.inizio, 3).toStdString(), juce::String(op.fine, 3).toStdString(),
+                                               std::to_string(int(op.bandaMin)), std::to_string(int(op.bandaMax))})));
         schede_.setCurrentTabIndex(1);
     };
-    analisi_.setTooltip("File .sdif prodotto da risintesi analizza");
-    analisi_.onClick = [this] { scegliFile("Analisi", "*.sdif", [this](const juce::File& f) { p_.caricaAnalisi(f); }); };
-    sorgente_.onClick = [this] { scegliFile("Sorgente", "*.wav;*.wave", [this](const juce::File& f) { p_.caricaSorgente(f); }); };
+    analisi_.setTooltip(trUi("File .sdif prodotto da Analizza o dalla CLI"));
+    analisi_.onClick = [this] { scegliFile(trUi("Analisi"), "*.sdif", [this](const juce::File& f) { p_.caricaAnalisi(f); }); };
+    sorgente_.onClick = [this] { scegliFile(trUi("Sorgente"), "*.wav;*.wave", [this](const juce::File& f) { p_.caricaSorgente(f); }); };
     accordatura_.onClick = [this] {
-        scegliFile("Accordatura", "*.ascl;*.scl;*.kbm", [this](const juce::File& f) { p_.caricaAccordatura(f); });
+        scegliFile(trUi("Accordatura"), "*.ascl;*.scl;*.kbm", [this](const juce::File& f) { p_.caricaAccordatura(f); });
     };
     dodiciTet_.onClick = [this] { p_.togliAccordatura(); };
-    sessione_.onClick = [this] { scegliFile("Sessione", "*.json", [this](const juce::File& f) { p_.caricaSessione(f); }); };
+    sessione_.onClick = [this] { scegliFile(trUi("Sessione"), "*.json", [this](const juce::File& f) { p_.caricaSessione(f); }); };
     esporta_.onClick = [this] {
-        scegliFile("Esporta sessione", "*.json", [this](const juce::File& f) { p_.esportaSessione(f.withFileExtension("json")); },
+        scegliFile(trUi("Esporta sessione"), "*.json", [this](const juce::File& f) { p_.esportaSessione(f.withFileExtension("json")); },
                    false, true);
     };
     cartella_.onClick = [this] {
-        scegliFile("Cartella del progetto", {}, [this](const juce::File& f) { p_.impostaCartellaProgetto(f); }, true);
+        scegliFile(trUi("Cartella del progetto"), {}, [this](const juce::File& f) { p_.impostaCartellaProgetto(f); }, true);
     };
 
     addAndMakeVisible(etichettaVarianti_);
     for (int i = 0; i < ris::N_VARIANTI; ++i) {
         const juce::String nome = juce::String::charToString(juce::juce_wchar('A' + i));
         richiama_[std::size_t(i)].setButtonText(nome);
-        richiama_[std::size_t(i)].setTooltip("Richiama la variante " + nome);
+        richiama_[std::size_t(i)].setTooltip(ui(ris::trf("Richiama la variante {}", {nome.toStdString()})));
         richiama_[std::size_t(i)].onClick = [this, i] { p_.richiamaVariante(i); };
-        salva_[std::size_t(i)].setButtonText("salva " + nome);
+        salva_[std::size_t(i)].setButtonText(ui(ris::trf("salva {}", {nome.toStdString()})));
         salva_[std::size_t(i)].onClick = [this, i] { p_.salvaVariante(i); };
         addAndMakeVisible(richiama_[std::size_t(i)]);
         addAndMakeVisible(salva_[std::size_t(i)]);
@@ -373,8 +391,8 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
     addAndMakeVisible(traiettorie_);
 
     parametri_ = std::make_unique<juce::GenericAudioProcessorEditor>(p);
-    schede_.addTab("Parametri", SFONDO, parametri_.get(), false);
-    schede_.addTab("Analisi", SFONDO, &pannelloAnalisi_, false);
+    schede_.addTab(trUi("Parametri"), SFONDO, parametri_.get(), false);
+    schede_.addTab(trUi("Analisi"), SFONDO, &pannelloAnalisi_, false);
     schede_.setTabBarDepth(26);
     schede_.setComponentID("schede");
     addAndMakeVisible(schede_);
@@ -423,7 +441,7 @@ void EditorRisintesi::resized() {
 }
 
 void EditorRisintesi::scegliWavDaAnalizzare() {
-    scegliFile(juce::String::fromUTF8("WAV da analizzare"), "*.wav;*.wave", [this](const juce::File& f) {
+    scegliFile(trUi("WAV da analizzare"), "*.wav;*.wave", [this](const juce::File& f) {
         pannelloAnalisi_.avviso(juce::String::fromUTF8(p_.analizza(f).c_str()));
     });
 }
@@ -483,8 +501,9 @@ void EditorRisintesi::timerCallback() {
     const auto& s = p_.motore().stato();
     if (s.vociAttive.load() > 0) notaSuonata_ = true;
     daEliminare_.reset();
-    contatori_.setText("voci " + juce::String(s.vociAttive.load()) + "   oscillatori " + juce::String(s.oscillatori.load()) +
-                           juce::String::fromUTF8("   esclusi per capacità ") + juce::String(s.esclusiPerCapacita.load()),
+    contatori_.setText(ui(ris::trf("voci {}   oscillatori {}   esclusi per capacità {}",
+                                     {std::to_string(s.vociAttive.load()), std::to_string(s.oscillatori.load()),
+                                      std::to_string(s.esclusiPerCapacita.load())})),
                        juce::dontSendNotification);
     contatori_.setColour(juce::Label::textColourId, s.esclusiPerCapacita.load() > 0 ? ACCENTO : TESTO);
 }
@@ -495,23 +514,25 @@ void EditorRisintesi::aggiornaStato() {
     const ris::RapportoDipendenze r = p_.rapporto();
     juce::String t;
     auto riga = [&t](const std::string& x) { t << juce::String::fromUTF8(x.c_str()) << "\n"; };
+    using ris::tr;
+    using ris::trf;
     const std::string nomeAnalisi = !s.analisi.nome.empty() ? s.analisi.nome
-                                    : s.opzioniAnalisi.empty() ? std::string("(senza nome)")
-                                                               : "fatta qui da " + s.sorgente.nome;
-    riga("analisi: " + (r.analisiDisponibile ? nomeAnalisi + " — " + r.analisiDa
-                                             : std::string(s.analisi.vuota() && s.analisiDati.empty() ? "nessuna" : "MANCANTE")));
-    riga("sorgente: " + (s.sorgente.vuota() ? std::string("nessuna")
-                         : r.sorgenteDisponibile ? s.sorgente.nome + " — " + r.sorgenteDa
-                                                 : s.sorgente.nome + " — NON TROVATA (l'uscita «originale» tace)"));
-    riga("accordatura: " + s.accordatura.nome() + " — " + s.accordatura.descrizione());
-    riga("cartella progetto: " + (p_.cartellaProgetto() == juce::File() ? std::string("non impostata")
-                                                                        : p_.cartellaProgetto().getFullPathName().toStdString()));
-    for (const auto& m : r.mancanti) riga("MANCA: " + m);
+                                    : s.opzioniAnalisi.empty() ? tr("(senza nome)")
+                                                               : trf("fatta qui da {}", {s.sorgente.nome});
+    riga(trf("analisi: {}", {r.analisiDisponibile ? nomeAnalisi + " — " + r.analisiDa
+                                                  : tr(s.analisi.vuota() && s.analisiDati.empty() ? "nessuna" : "MANCANTE")}));
+    riga(trf("sorgente: {}", {s.sorgente.vuota()        ? tr("nessuna")
+                              : r.sorgenteDisponibile ? s.sorgente.nome + " — " + r.sorgenteDa
+                                                      : trf("{} — NON TROVATA (l'uscita «originale» tace)", {s.sorgente.nome})}));
+    riga(trf("accordatura: {}", {s.accordatura.nome() + " — " + ris::trDato(s.accordatura.descrizione())}));
+    riga(trf("cartella progetto: {}", {p_.cartellaProgetto() == juce::File() ? tr("non impostata")
+                                                                           : p_.cartellaProgetto().getFullPathName().toStdString()}));
+    for (const auto& m : r.mancanti) riga(trf("MANCA: {}", {m}));
     for (const auto& m : r.messaggi) riga(m);
     std::string varianti;
     for (int i = 0; i < ris::N_VARIANTI; ++i)
         varianti += p_.haVariante(i) ? std::string(1, char('A' + i)) + (s.varianteAttiva == i ? "* " : " ") : "- ";
-    riga("varianti: " + varianti);
+    riga(trf("varianti: {}", {varianti}));
     if (!p_.ultimoMessaggio().empty()) riga("» " + p_.ultimoMessaggio());
     stato_.setText(t, false);
     stato_.setColour(juce::TextEditor::textColourId, r.mancanti.empty() ? TESTO : ERRORE);
@@ -544,12 +565,13 @@ void EditorRisintesi::chiudiTutorial(bool) {
 }
 
 std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
-    auto u = [](const char* t) { return juce::String::fromUTF8(t); };
+    auto u = [](const char* t) { return trUi(t); };
     const bool standalone = p_.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
+    auto bersaglio = [](juce::Component& c) { return [&c] { return &c; }; };
     std::vector<PassoTutorial> v;
 
-    v.push_back({u("Benvenuto in Risintesi"),
-                 u("Risintesi analizza un suono registrato, lo scompone in parziali (le singole frequenze che "
+    v.push_back({u("Benvenuto in Spectrolith"),
+                 u("Spectrolith analizza un suono registrato, lo scompone in parziali (le singole frequenze che "
                    "cambiano nel tempo) più un residuo di rumore, e lo risuona come strumento: ogni nota "
                    "traspone il materiale, e la lettura nel tempo è indipendente dall'altezza.\n\n"
                    "In pochi passi: cartella progetto, carica un suono, guarda il grafico, regola l'analisi, "
@@ -559,20 +581,19 @@ std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
                  nullptr, nullptr, nullptr, {}});
 
     v.push_back({u("Cartella progetto"),
-                 u("Premi «Cartella progetto…» e scegli la radice del repository «pianeti» (quella con "
-                   "sources/ e tunings/). Si imposta una volta per computer: serve a salvare i percorsi in "
-                   "modo relativo e a ritrovare i file quando apri lo stesso Set su un'altra macchina."),
-                 [this] { return static_cast<juce::Component*>(&cartella_); }, nullptr,
-                 [this] { return p_.cartellaProgetto() != juce::File(); },
-                 u("Non è obbligatoria, ma senza i Set non ritrovano i file spostati.")});
+                 u("Premi «Cartella progetto…» e scegli la cartella in cui tieni i suoni e le accordature dei "
+                   "tuoi progetti. Si imposta una volta per computer: i percorsi vengono salvati relativi a "
+                   "questa cartella, così il progetto ritrova i file anche se lo apri su un altro computer o "
+                   "sposti la cartella."),
+                 bersaglio(cartella_), nullptr, [this] { return p_.cartellaProgetto() != juce::File(); },
+                 u("Non è obbligatoria, ma senza i progetti non ritrovano i file spostati.")});
 
     v.push_back({u("Carica un suono"),
-                 u("Trascina un WAV su questa finestra, oppure premi «Analizza…». L'analisi parte in "
+                 u("Trascina un file WAV su questa finestra, oppure premi «Analizza…». L'analisi parte in "
                    "background: puoi continuare a suonare con quella di prima e annullarla quando vuoi.\n\n"
-                   "Se hai già un'analisi .sdif fatta con la CLI, trascinala o usa «Apri analisi…»: "
-                   "insieme al suo WAV, la sorgente non viene rianalizzata."),
-                 [this] { return static_cast<juce::Component*>(&analizza_); }, nullptr,
-                 [this] { return p_.motore().modello() != nullptr; },
+                   "Se hai già un'analisi .sdif, trascinala o usa «Apri analisi…»: insieme al suo WAV, la "
+                   "sorgente non viene rianalizzata."),
+                 bersaglio(analizza_), nullptr, [this] { return p_.motore().modello() != nullptr; },
                  u("Manca ancora un'analisi: trascina un WAV per continuare con il tuo materiale.")});
 
     v.push_back({u("Il grafico tempo-frequenza"),
@@ -581,37 +602,38 @@ std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
                    "la regione ciclica, se attiva, è in chiaro.\n\n"
                    "Trascinando un rettangolo qui scegli l'intervallo di tempo e la banda di frequenza "
                    "della prossima analisi."),
-                 [this] { return static_cast<juce::Component*>(&traiettorie_); }, nullptr, nullptr, {}});
+                 bersaglio(traiettorie_), nullptr, nullptr, {}});
 
     v.push_back({u("La scheda Analisi"),
-                 u("Qui ci sono le opzioni dell'analisi, con gli stessi nomi e valori della CLI: passa con "
-                   "il mouse su un campo per la spiegazione. Dopo aver cambiato un'opzione o trascinato un "
-                   "rettangolo sul grafico, premi «Rianalizza».\n\n"
-                   "«Tutto il file» annulla intervallo e banda; «Valori predefiniti» riporta tutto come "
-                   "nella CLI. L'analisi resta salvata nel Set: il .sdif accanto alla sorgente serve solo "
-                   "alla CLI o ad altri Set."),
-                 [this] { return static_cast<juce::Component*>(&pannelloAnalisi_); },
-                 [this] { schede_.setCurrentTabIndex(1); }, nullptr, {}});
+                 u("Qui ci sono le opzioni dell'analisi, con gli stessi nomi e valori della riga di comando: "
+                   "passa con il mouse su un campo per la spiegazione. Dopo aver cambiato un'opzione o "
+                   "trascinato un rettangolo sul grafico, premi «Rianalizza».\n\n"
+                   "«Tutto il file» annulla intervallo e banda; «Valori predefiniti» riporta tutte le opzioni "
+                   "ai valori iniziali. L'analisi resta salvata nel progetto: il .sdif accanto alla sorgente "
+                   "serve solo se vuoi usarla altrove."),
+                 bersaglio(pannelloAnalisi_), [this] { schede_.setCurrentTabIndex(1); }, nullptr, {}});
 
     v.push_back({u("Accordatura"),
-                 u("Premi «Accordatura…» o trascina un file .ascl, oppure un .kbm con lo .scl accanto "
-                   "(nella cartella tunings/ del repository). «12-TET» torna al temperamento equabile.\n\n"
+                 u("Premi «Accordatura…» o trascina un file .ascl, oppure un .kbm con lo .scl accanto. "
+                   "«12-TET» torna al temperamento equabile.\n\n"
                    "Con il 12-TET la nota 60 suona il materiale alla sua altezza originale (il «riferimento»). "
-                   "Con un .ascl o un .kbm valgono le frequenze del file. Se usi l'accordatura di Live 12 "
-                   "con MPE, lascia qui il 12-TET: altrimenti l'intonazione si applica due volte."),
-                 [this] { return static_cast<juce::Component*>(&accordatura_); }, nullptr, nullptr, {}});
+                   "Con un .ascl o un .kbm valgono le frequenze del file. Se l'host accorda già le note (per "
+                   "esempio l'accordatura di Live 12 con MPE), lascia qui il 12-TET: altrimenti "
+                   "l'intonazione si applica due volte."),
+                 bersaglio(accordatura_), nullptr, nullptr, {}});
 
     v.push_back({u("Suona"),
                  standalone
                      ? u("Collega una tastiera MIDI: in «Options → Audio/MIDI Settings…» scegli la scheda "
-                         "audio, 48 kHz e l'ingresso MIDI. Poi suona una nota.\n\n"
+                         "audio, la frequenza di campionamento e l'ingresso MIDI. Poi suona una nota.\n\n"
                          "Qui sotto vedi le voci attive, gli oscillatori e quelli esclusi per capacità: "
                          "in giallo quando il limite di oscillatori taglia qualcosa.")
-                     : u("Risintesi sta su una traccia MIDI: suona la tastiera o una clip.\n\n"
+                     : u("Spectrolith è uno strumento: mettilo su una traccia MIDI e suona la tastiera o una "
+                         "clip.\n\n"
                          "Qui sotto vedi le voci attive, gli oscillatori e quelli esclusi per capacità: "
                          "in giallo quando il limite di oscillatori taglia qualcosa."),
-                 [this] { return static_cast<juce::Component*>(&contatori_); }, nullptr,
-                 [this] { return notaSuonata_; }, u("Suona una nota per vedere le voci attive.")});
+                 bersaglio(contatori_), nullptr, [this] { return notaSuonata_; },
+                 u("Suona una nota per vedere le voci attive.")});
 
     v.push_back({u("I parametri"),
                  u("Nella scheda «Parametri» ci sono tutti i controlli, gli stessi che l'host può "
@@ -619,31 +641,31 @@ std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
                    "• Velocità di lettura: 0,5 raddoppia le durate senza trasporre; negativa legge al "
                    "contrario; Sosta congela lo spettro.\n"
                    "• Testina: libera (ogni nota parte da Posizione), posizione (la muovi tu) o trasporto "
-                   "(segue il tempo del Set).\n"
+                   "(segue il tempo dell'host).\n"
                    "• I gruppi basso, medio e alto: livello, velocità, ritardo e trasposizione separati.\n"
                    "• Densità, Equilibrio spettrale, Toni/soffio e il Pedale."),
-                 [this] { return static_cast<juce::Component*>(&schede_); },
-                 [this] { schede_.setCurrentTabIndex(0); }, nullptr, {}});
+                 bersaglio(schede_), [this] { schede_.setCurrentTabIndex(0); }, nullptr, {}});
 
     v.push_back({u("Varianti A-D"),
                  u("«salva A» memorizza tutti i parametri nella variante A; il pulsante «A» li richiama. "
-                   "Le varianti si salvano nel Set insieme all'analisi, alla sorgente e all'accordatura."),
-                 [this] { return static_cast<juce::Component*>(&salva_[0]); }, nullptr, nullptr, {}});
+                   "Le varianti si salvano nel progetto insieme all'analisi, alla sorgente e all'accordatura."),
+                 bersaglio(salva_[0]), nullptr, nullptr, {}});
 
     v.push_back({u("Stato e file mancanti"),
-                 u("Qui vedi analisi, sorgente, accordatura e cartella progetto in uso. Se riapri un Set e "
-                   "un file non si trova, compare in rosso: il resto suona lo stesso. Imposta la cartella "
+                 u("Qui vedi analisi, sorgente, accordatura e cartella progetto in uso. Se riapri un progetto "
+                   "e un file non si trova, compare in rosso: il resto suona lo stesso. Imposta la cartella "
                    "progetto o trascina di nuovo il file mancante."),
-                 [this] { return static_cast<juce::Component*>(&stato_); }, nullptr, nullptr, {}});
+                 bersaglio(stato_), nullptr, nullptr, {}});
 
     v.push_back({u("Fatto"),
                  standalone
                      ? u("Per tenere più stati usa «Esporta sessione…» e «Apri sessione…»; l'app ricorda "
                          "l'ultimo stato alla chiusura.\n\nLa guida si riapre dal pulsante «?». I dettagli "
-                         "sono nel README di risintesi/.")
-                     : u("Salvando il Set, Live salva la sessione completa. Le uscite separate (Tonale, "
-                         "Rumore, Pedale, Originale) si prendono da una traccia audio con «Audio From».\n\n"
-                         "La guida si riapre dal pulsante «?». I dettagli sono nel README di risintesi/."),
-                 [this] { return static_cast<juce::Component*>(&guida_); }, nullptr, nullptr, {}});
+                         "sono nel README.")
+                     : u("Quando salvi il progetto nell'host, Spectrolith salva con lui la sessione completa. "
+                         "Le uscite separate (Tonale, Rumore, Pedale, Originale) si prendono come uscite "
+                         "aggiuntive dello strumento nel mixer dell'host.\n\n"
+                         "La guida si riapre dal pulsante «?». I dettagli sono nel README."),
+                 bersaglio(guida_), nullptr, nullptr, {}});
     return v;
 }

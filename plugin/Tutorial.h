@@ -6,7 +6,14 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <string>
 #include <vector>
+
+// Testo dell'interfaccia nella lingua corrente (ris::tr), come juce::String.
+juce::String trUi(const char* italiano);
+juce::String trUi(const std::string& italiano);
+// Testo già pronto (tradotto o dato), solo convertito.
+juce::String ui(const std::string& testo);
 
 struct PassoTutorial {
     juce::String titolo;
@@ -41,7 +48,7 @@ public:
     // finita = true con «Fine» all'ultimo passo, false con «Chiudi guida».
     std::function<void(bool finita)> onChiudi;
 
-    juce::TextButton indietro_{"Indietro"}, avanti_{"Avanti"}, chiudi_{"Chiudi guida"};
+    juce::TextButton indietro_{trUi("Indietro")}, avanti_{trUi("Avanti")}, chiudi_{trUi("Chiudi guida")};
 
 private:
     void timerCallback() override;

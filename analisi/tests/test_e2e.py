@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -318,11 +319,13 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     assert not rapporto["sorgente_disponibile"] and any("05-ganimede.wav" in m for m in rapporto["mancanti"])
     np.testing.assert_array_equal(stem_prima["tonale"], stem_senza["tonale"])
     assert np.max(np.abs(stem_senza["originale"])) == 0
-    r = subprocess.run(
-        [str(render_bin()), "verifica", "--sessione", str(altrove / "sessione.json"), "--radice", str(altrove)],
-        capture_output=True, text=True, encoding="utf-8",
-    )
-    assert r.returncode == 3 and "manca: sorgente 05-ganimede.wav" in r.stdout
+    # La CLI parla italiano solo se la lingua dell'ambiente è l'italiano; altrimenti inglese.
+    for lingua, atteso in (("it", "manca: sorgente 05-ganimede.wav"), ("en", "missing: source 05-ganimede.wav")):
+        r = subprocess.run(
+            [str(render_bin()), "verifica", "--sessione", str(altrove / "sessione.json"), "--radice", str(altrove)],
+            capture_output=True, text=True, encoding="utf-8", env={**os.environ, "RISINTESI_LINGUA": lingua},
+        )
+        assert r.returncode == 3 and atteso in r.stdout, r.stdout
 
     # Variante B richiamata nella partitura = stessi parametri impostati uno per uno.
     con_variante = {**partitura, "eventi": [{"t": 0, "variante": "B"}, *eventi_base]}

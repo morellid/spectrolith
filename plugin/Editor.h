@@ -6,6 +6,7 @@
 #include "Processore.h"
 #include "Tutorial.h"
 
+
 #include <array>
 #include <functional>
 #include <string>
@@ -59,14 +60,15 @@ private:
 
     struct Riga {
         std::string nome;
+        std::vector<std::string> scelte; // valori della CLI; il menu mostra la traduzione
         std::unique_ptr<juce::Label> etichetta;
         std::unique_ptr<juce::TextEditor> testo;
         std::unique_ptr<juce::ComboBox> scelta;
     };
     ProcessoreRisintesi& p_;
-    juce::TextButton analizza_{juce::String::fromUTF8("Analizza…")}, rianalizza_{"Rianalizza"}, annulla_{"Annulla"},
-        tutto_{"Tutto il file"}, predefiniti_{"Valori predefiniti"},
-        salva_{juce::String::fromUTF8("Salva .sdif accanto alla sorgente")};
+    juce::TextButton analizza_{trUi("Analizza…")}, rianalizza_{trUi("Rianalizza")}, annulla_{trUi("Annulla")},
+        tutto_{trUi("Tutto il file")}, predefiniti_{trUi("Valori predefiniti")},
+        salva_{trUi("Salva .sdif accanto alla sorgente")};
     double avanzamento_ = 0.0;
     juce::ProgressBar barra_{avanzamento_};
     juce::Label avviso_;
@@ -107,13 +109,13 @@ public:
 
 private:
 
-    juce::TextButton analizza_{juce::String::fromUTF8("Analizza…")}, analisi_{juce::String::fromUTF8("Apri analisi…")},
-        sorgente_{juce::String::fromUTF8("Sorgente…")}, accordatura_{juce::String::fromUTF8("Accordatura…")},
-        dodiciTet_{"12-TET"}, sessione_{juce::String::fromUTF8("Apri sessione…")},
-        esporta_{juce::String::fromUTF8("Esporta sessione…")}, cartella_{juce::String::fromUTF8("Cartella progetto…")},
+    juce::TextButton analizza_{trUi("Analizza…")}, analisi_{trUi("Apri analisi…")},
+        sorgente_{trUi("Sorgente…")}, accordatura_{trUi("Accordatura…")},
+        dodiciTet_{"12-TET"}, sessione_{trUi("Apri sessione…")},
+        esporta_{trUi("Esporta sessione…")}, cartella_{trUi("Cartella progetto…")},
         guida_{"?"};
     std::array<juce::TextButton, ris::N_VARIANTI> richiama_, salva_;
-    juce::Label etichettaVarianti_{{}, "Varianti"};
+    juce::Label etichettaVarianti_{{}, trUi("Varianti")};
     juce::TextEditor stato_;
     juce::Label contatori_;
     Traiettorie traiettorie_;

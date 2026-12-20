@@ -1,5 +1,7 @@
 #include "Tutorial.h"
 
+#include "risintesi/lingua.h"
+
 namespace {
 
 const juce::Colour VELO{0xb0000000};
@@ -60,7 +62,7 @@ juce::AttributedString Tutorial::testoRiquadro() const {
     a.append(p.testo, juce::FontOptions(14.0f), TESTO);
     if (p.fatto) {
         if (p.fatto())
-            a.append(juce::String::fromUTF8("\n\n✓ Fatto."), juce::FontOptions(14.0f, juce::Font::bold), FATTO);
+            a.append("\n\n" + trUi("✓ Fatto."), juce::FontOptions(14.0f, juce::Font::bold), FATTO);
         else if (p.daFare.isNotEmpty())
             a.append("\n\n" + p.daFare, juce::FontOptions(14.0f, juce::Font::italic), ACCENTO);
     }
@@ -105,7 +107,7 @@ void Tutorial::aggiorna() {
     pulsanti.removeFromRight(6);
     indietro_.setBounds(pulsanti.removeFromRight(90));
     indietro_.setEnabled(indice_ > 0);
-    avanti_.setButtonText(indice_ + 1 < numeroPassi() ? "Avanti" : "Fine");
+    avanti_.setButtonText(trUi(indice_ + 1 < numeroPassi() ? "Avanti" : "Fine"));
     repaint();
 }
 

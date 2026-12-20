@@ -1,4 +1,5 @@
 #include "risintesi/analisi.h"
+#include "risintesi/lingua.h"
 #include "risintesi/percorsi.h"
 
 #include <algorithm>
@@ -22,7 +23,7 @@ public:
     void vai(std::size_t p) { pos = p; }
 
     void richiedi(std::size_t n) const {
-        if (pos + n > dati.size()) throw std::runtime_error("file SDIF troncato");
+        if (pos + n > dati.size()) throw std::runtime_error(tr("file SDIF troncato"));
     }
     std::string firma() {
         richiedi(4);
@@ -82,7 +83,7 @@ Matrice leggiMatrice(Lettore& l) {
     const std::int32_t tipo = l.i32();
     m.righe = l.i32();
     m.colonne = l.i32();
-    if (m.righe < 0 || m.colonne < 0) throw std::runtime_error("matrice SDIF non valida");
+    if (m.righe < 0 || m.colonne < 0) throw std::runtime_error(tr("matrice SDIF non valida"));
     const std::size_t larghezza = static_cast<std::size_t>(tipo & 0xFF);
     const std::size_t n = static_cast<std::size_t>(m.righe) * static_cast<std::size_t>(m.colonne);
     const std::size_t inizio = l.posizione();
@@ -126,7 +127,7 @@ std::map<std::string, std::string> analizzaNvt(const std::string& testo) {
 
 std::vector<std::uint8_t> leggiFileBinario(const std::string& percorso) {
     std::ifstream f(percorsoFs(percorso), std::ios::binary);
-    if (!f) throw std::runtime_error("impossibile aprire " + percorso);
+    if (!f) throw std::runtime_error(trf("impossibile aprire {}", {percorso}));
     return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
 }
 
@@ -169,7 +170,7 @@ void Analisi::completa() {
 
 Analisi leggiSdif(const std::vector<std::uint8_t>& dati) {
     Lettore l(dati);
-    if (dati.size() < 16 || l.firma() != "SDIF") throw std::runtime_error("non è un file SDIF");
+    if (dati.size() < 16 || l.firma() != "SDIF") throw std::runtime_error(tr("non è un file SDIF"));
     const std::int32_t dimTesta = l.i32();
     l.vai(8 + static_cast<std::size_t>(std::max(dimTesta, 8)));
 
@@ -183,7 +184,7 @@ Analisi leggiSdif(const std::vector<std::uint8_t>& dati) {
         const std::int32_t dimensione = l.i32();
         const std::size_t inizioCorpo = l.posizione();
         if (dimensione < 16 || inizioCorpo + static_cast<std::size_t>(dimensione) > dati.size())
-            throw std::runtime_error("frame SDIF non valido: " + firma);
+            throw std::runtime_error(trf("frame SDIF non valido: {}", {firma}));
         const double tempo = l.f64();
         const int stream = l.i32();
         const int nMatrici = l.i32();
@@ -229,7 +230,7 @@ Analisi leggiSdif(const std::vector<std::uint8_t>& dati) {
         a.nFrame = static_cast<int>(a.metaNumero("n_frame", 0.0));
         a.canali = static_cast<int>(a.metaNumero("canali_analisi", 1.0));
     } else {
-        if (tempi.empty()) throw std::runtime_error("il file SDIF non contiene parziali 1TRC");
+        if (tempi.empty()) throw std::runtime_error(tr("il file SDIF non contiene parziali 1TRC"));
         a.t0 = tempi.front();
         std::vector<double> passi;
         for (std::size_t i = 1; i < tempi.size(); ++i) passi.push_back(tempi[i] - tempi[i - 1]);
@@ -239,7 +240,7 @@ Analisi leggiSdif(const std::vector<std::uint8_t>& dati) {
         a.nFrame = static_cast<int>(std::lround((tempi.back() - a.t0) / a.passo)) + 1;
         a.canali = 1;
     }
-    if (a.nFrame <= 0 || a.passo <= 0.0) throw std::runtime_error("griglia dei frame non valida");
+    if (a.nFrame <= 0 || a.passo <= 0.0) throw std::runtime_error(tr("griglia dei frame non valida"));
 
     // Ricostruisce i parziali: stream 0/1 inclusi, 2/3 esclusi. Un indice che
     // ricompare dopo un vuoto apre un nuovo parziale.

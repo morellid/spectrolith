@@ -1,4 +1,5 @@
 #include "risintesi/sessione.h"
+#include "risintesi/lingua.h"
 #include "risintesi/wav.h"
 
 #include <nlohmann/json.hpp>
@@ -129,11 +130,11 @@ Sessione sessioneDaJson(const std::string& testo) {
     try {
         j = json::parse(testo);
     } catch (const std::exception& e) {
-        throw std::runtime_error(std::string("sessione non leggibile: ") + e.what());
+        throw std::runtime_error(trf("sessione non leggibile: {}", {e.what()}));
     }
     if (!j.is_object() || j.value("formato", "") != "risintesi-sessione")
-        throw std::runtime_error("il file non è una sessione di Risintesi");
-    if (j.value("versione", 0) > 1) throw std::runtime_error("sessione di una versione più recente di Risintesi");
+        throw std::runtime_error(tr("il file non è una sessione di Risintesi"));
+    if (j.value("versione", 0) > 1) throw std::runtime_error(tr("sessione di una versione più recente di Risintesi"));
     Sessione s;
     s.cartellaProgetto = j.value("cartella_progetto", "");
     if (j.contains("analisi")) {
@@ -167,9 +168,9 @@ Sessione sessioneDaJson(const std::string& testo) {
 
 std::string RapportoDipendenze::comeTesto() const {
     std::string t;
-    t += "analisi: " + (analisiDisponibile ? analisiDa : std::string("MANCANTE")) + "\n";
-    t += "sorgente: " + (sorgenteDisponibile ? sorgenteDa : std::string("non trovata")) + "\n";
-    for (const auto& m : mancanti) t += "manca: " + m + "\n";
+    t += trf("analisi: {}", {analisiDisponibile ? analisiDa : tr("MANCANTE")}) + "\n";
+    t += trf("sorgente: {}", {sorgenteDisponibile ? sorgenteDa : tr("non trovata")}) + "\n";
+    for (const auto& m : mancanti) t += trf("manca: {}", {m}) + "\n";
     for (const auto& m : messaggi) t += m + "\n";
     return t;
 }
@@ -184,11 +185,11 @@ std::shared_ptr<Modello> caricaModello(const Sessione& s, const std::vector<std:
         try {
             modello->analisi = leggiSdif(s.analisiDati);
             analisiOk = true;
-            r.analisiDa = "incorporata";
+            r.analisiDa = tr("incorporata");
             if (!s.analisi.sha256.empty() && sha256(s.analisiDati.data(), s.analisiDati.size()) != s.analisi.sha256)
-                r.messaggi.push_back("l'analisi incorporata non corrisponde allo SHA-256 registrato");
+                r.messaggi.push_back(tr("l'analisi incorporata non corrisponde allo SHA-256 registrato"));
         } catch (const std::exception& e) {
-            r.messaggi.push_back(std::string("analisi incorporata non valida: ") + e.what());
+            r.messaggi.push_back(trf("analisi incorporata non valida: {}", {e.what()}));
         }
     }
     if (!analisiOk && !s.analisi.vuota()) {
@@ -197,13 +198,13 @@ std::shared_ptr<Modello> caricaModello(const Sessione& s, const std::vector<std:
             try {
                 modello->analisi = leggiSdif(leggiFileBinario(ris.percorso));
                 analisiOk = true;
-                r.analisiDa = ris.percorso + " (" + ris.come + ")";
+                r.analisiDa = ris.percorso + " (" + trDato(ris.come) + ")";
             } catch (const std::exception& e) {
-                r.messaggi.push_back(std::string("analisi non leggibile: ") + e.what());
+                r.messaggi.push_back(trf("analisi non leggibile: {}", {e.what()}));
             }
         } else {
-            r.mancanti.push_back("analisi " + (s.analisi.nome.empty() ? s.analisi.percorso : s.analisi.nome) +
-                                 (ris.shaDiverso ? " (trovato un file con lo stesso nome ma contenuto diverso)" : ""));
+            r.mancanti.push_back(trf("analisi {}", {s.analisi.nome.empty() ? s.analisi.percorso : s.analisi.nome}) +
+                                 (ris.shaDiverso ? tr(" (trovato un file con lo stesso nome ma contenuto diverso)") : ""));
         }
     }
     r.analisiDisponibile = analisiOk;
@@ -215,13 +216,13 @@ std::shared_ptr<Modello> caricaModello(const Sessione& s, const std::vector<std:
                 modello->sorgente = std::move(w.canali);
                 modello->sorgenteHz = w.frequenza;
                 r.sorgenteDisponibile = true;
-                r.sorgenteDa = ris.percorso + " (" + ris.come + ")";
+                r.sorgenteDa = ris.percorso + " (" + trDato(ris.come) + ")";
             } catch (const std::exception& e) {
-                r.messaggi.push_back(std::string("sorgente non leggibile: ") + e.what());
+                r.messaggi.push_back(trf("sorgente non leggibile: {}", {e.what()}));
             }
         } else {
-            r.mancanti.push_back("sorgente " + (s.sorgente.nome.empty() ? s.sorgente.percorso : s.sorgente.nome) +
-                                 (ris.shaDiverso ? " (trovato un file con lo stesso nome ma contenuto diverso)" : ""));
+            r.mancanti.push_back(trf("sorgente {}", {s.sorgente.nome.empty() ? s.sorgente.percorso : s.sorgente.nome}) +
+                                 (ris.shaDiverso ? tr(" (trovato un file con lo stesso nome ma contenuto diverso)") : ""));
         }
     }
     if (!analisiOk) return nullptr;
@@ -247,7 +248,7 @@ Accordatura leggiAccordatura(const std::string& percorso, const std::string& per
         if (!percorsoKbm.empty()) return Accordatura::daSclKbm(leggiTesto(percorso), leggiTesto(percorsoKbm), nome);
         return Accordatura::daScl(leggiTesto(percorso), nome);
     }
-    throw std::runtime_error("estensione di accordatura non riconosciuta: " + percorso);
+    throw std::runtime_error(trf("estensione di accordatura non riconosciuta: {}", {percorso}));
 }
 
 } // namespace ris

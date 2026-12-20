@@ -2,6 +2,7 @@
 // con lo stesso motore del plugin. Vedi README.md per gli esempi.
 
 #include "risintesi/analizzatore.h"
+#include "risintesi/lingua.h"
 #include "risintesi/motore.h"
 #include "risintesi/sessione.h"
 #include "risintesi/wav.h"
@@ -34,8 +35,9 @@ using namespace ris;
 namespace {
 
 void uso() {
-    std::cout <<
-        R"(Uso:
+    std::cout << tr("Uso:") <<
+        R"(
+
   risintesi-render sessione --analisi FILE.sdif [--accordatura FILE.ascl|.scl] [--kbm FILE.kbm]
                    [--sorgente FILE.wav] [--radice CARTELLA] [--param id=valore]...
                    [--variante A|B|C|D id=valore,id=valore] [--non-incorporare] --uscita SESSIONE.json
@@ -50,8 +52,8 @@ void uso() {
                    [--tolleranza-cent 50] [--durata-minima-ms 50] [--capacita 128] [--riferimento-hz 0]
                    [--bande-per-ottava 3] [--eventi-salita-db 12] [--eventi-soglia-db -40]
                    [--eventi-distanza-ms 50] [--eventi-coda-db 30] [--pausa-db -40] [--pausa-minima-ms 200]
-                   Stesse opzioni e valori predefiniti di `uv run risintesi analizza` (vedi README).
-)";
+                   )" << tr("Stesse opzioni e valori predefiniti di `uv run risintesi analizza` (vedi README).")
+              << "\n";
 }
 
 struct Argomenti {
@@ -93,7 +95,7 @@ Argomenti analizzaArgomenti(int argc, char** argv) {
         } else if (k.rfind("-", 0) != 0) {
             a.posizionali.push_back(k);
         } else {
-            throw std::runtime_error("argomento non riconosciuto: " + k);
+            throw std::runtime_error(trf("argomento non riconosciuto: {}", {k}));
         }
     }
     return a;
@@ -111,10 +113,10 @@ std::string assoluto(const std::string& percorso) {
 
 void impostaParametro(ValoriParametri& v, const std::string& coppia) {
     const std::size_t uguale = coppia.find('=');
-    if (uguale == std::string::npos) throw std::runtime_error("serve id=valore: " + coppia);
+    if (uguale == std::string::npos) throw std::runtime_error(trf("serve id=valore: {}", {coppia}));
     const std::string id = coppia.substr(0, uguale);
     const int i = indiceDaId(id);
-    if (i < 0) throw std::runtime_error("parametro sconosciuto: " + id);
+    if (i < 0) throw std::runtime_error(trf("parametro sconosciuto: {}", {id}));
     v[std::size_t(i)] = limita(i, std::stof(coppia.substr(uguale + 1)));
 }
 
@@ -127,7 +129,7 @@ int comandoSessione(const Argomenti& a) {
         radici.push_back(s.cartellaProgetto);
     }
     const std::string analisi = a.uno("--analisi");
-    if (analisi.empty()) throw std::runtime_error("serve --analisi");
+    if (analisi.empty()) throw std::runtime_error(trf("serve {}", {"--analisi"}));
     s.analisiDati = leggiFileBinario(analisi);
     leggiSdif(s.analisiDati); // verifica
     s.analisi = descriviDipendenza(assoluto(analisi), radici, fs);
@@ -141,7 +143,7 @@ int comandoSessione(const Argomenti& a) {
         const std::size_t spazio = v.find(' ');
         const std::string nome = v.substr(0, spazio);
         const int indice = nome == "A" ? 0 : nome == "B" ? 1 : nome == "C" ? 2 : nome == "D" ? 3 : -1;
-        if (indice < 0) throw std::runtime_error("variante sconosciuta: " + nome);
+        if (indice < 0) throw std::runtime_error(trf("variante sconosciuta: {}", {nome}));
         ValoriParametri valori = s.parametri;
         std::string resto = v.substr(spazio + 1);
         std::size_t inizio = 0;
@@ -155,11 +157,11 @@ int comandoSessione(const Argomenti& a) {
         s.varianti[std::size_t(indice)] = valori;
     }
     const std::string uscita = a.uno("--uscita");
-    if (uscita.empty()) throw std::runtime_error("serve --uscita");
+    if (uscita.empty()) throw std::runtime_error(trf("serve {}", {"--uscita"}));
     std::ofstream f(percorsoFs(uscita), std::ios::binary);
     f << sessioneInJson(s, !a.ha("--non-incorporare"));
-    if (!f) throw std::runtime_error("impossibile scrivere " + uscita);
-    std::cout << "scritta " << uscita << "\n";
+    if (!f) throw std::runtime_error(trf("impossibile scrivere {}", {uscita}));
+    std::cout << trf("scritto {}", {uscita}) << "\n";
     return 0;
 }
 
@@ -171,7 +173,7 @@ struct Rampa {
 
 int comandoRender(const Argomenti& a) {
     const std::string percorsoSessione = a.uno("--sessione");
-    if (percorsoSessione.empty()) throw std::runtime_error("serve --sessione");
+    if (percorsoSessione.empty()) throw std::runtime_error(trf("serve {}", {"--sessione"}));
     Sessione s = sessioneDaJson(leggiTesto(percorsoSessione));
     std::vector<std::string> radici;
     for (const auto& r : a.tutti("--radice")) radici.push_back(assoluto(r));
@@ -179,7 +181,7 @@ int comandoRender(const Argomenti& a) {
     RapportoDipendenze rapporto;
     auto modello = caricaModello(s, radici, FileSystem::reale(), rapporto);
     std::cerr << rapporto.comeTesto();
-    if (!modello) throw std::runtime_error("analisi non disponibile: impossibile fare il render");
+    if (!modello) throw std::runtime_error(tr("analisi non disponibile: impossibile fare il render"));
 
     const double sr = std::stod(a.uno("--frequenza", "48000"));
     const int bit = std::stoi(a.uno("--bit", "24"));
@@ -231,7 +233,7 @@ int comandoRender(const Argomenti& a) {
             midi(t, std::uint8_t(0xD0 | ch), std::uint8_t(std::lround(e["pressione"].get<double>() * 127)), 0);
         } else if (e.contains("param")) {
             const int i = indiceDaId(e["param"].get<std::string>());
-            if (i < 0) throw std::runtime_error("parametro sconosciuto nella partitura: " + e["param"].get<std::string>());
+            if (i < 0) throw std::runtime_error(trf("parametro sconosciuto nella partitura: {}", {e["param"].get<std::string>()}));
             if (e.contains("a")) {
                 Evento r{campioneDi(t), 3, {}, i, 0, -1, {}};
                 r.rampa = {i, t, t + e.value("durata", 1.0), e.value("da", motore.parametri()[std::size_t(i)]), e["a"].get<float>()};
@@ -242,7 +244,7 @@ int comandoRender(const Argomenti& a) {
         } else if (e.contains("variante")) {
             const std::string n = e["variante"].get<std::string>();
             const int v = n == "A" ? 0 : n == "B" ? 1 : n == "C" ? 2 : n == "D" ? 3 : -1;
-            if (v < 0 || !s.varianti[std::size_t(v)]) throw std::runtime_error("variante non presente: " + n);
+            if (v < 0 || !s.varianti[std::size_t(v)]) throw std::runtime_error(trf("variante non presente: {}", {n}));
             eventi.push_back({campioneDi(t), 2, {}, -1, 0, v, {}});
         }
     }
@@ -308,22 +310,22 @@ int comandoRender(const Argomenti& a) {
     }
 
     const std::string uscita = a.uno("--uscita");
-    if (uscita.empty()) throw std::runtime_error("serve --uscita");
+    if (uscita.empty()) throw std::runtime_error(trf("serve {}", {"--uscita"}));
     float picco = 0.0f;
     for (const auto& c : principale.canali)
         for (float x : c) picco = std::max(picco, std::abs(x));
     scriviWav(uscita, principale, bit);
-    std::cout << "scritto " << uscita << "\n";
+    std::cout << trf("scritto {}", {uscita}) << "\n";
     if (a.ha("--stem")) {
         const std::string base = uscita.size() > 4 && uscita.substr(uscita.size() - 4) == ".wav" ? uscita.substr(0, uscita.size() - 4) : uscita;
         const std::pair<const char*, AudioWav*> stem[] = {{"-tonale.wav", &tonale}, {"-rumore.wav", &rumore},
                                                           {"-pedale.wav", &pedale}, {"-originale.wav", &originale}};
         for (const auto& [suffisso, w] : stem) {
             scriviWav(base + suffisso, *w, bit);
-            std::cout << "scritto " << base + suffisso << "\n";
+            std::cout << trf("scritto {}", {base + suffisso}) << "\n";
         }
     }
-    if (picco > 1.0f) std::cerr << "attenzione: picco " << picco << " oltre 0 dBFS, il WAV è stato limitato\n";
+    if (picco > 1.0f) std::cerr << trf("attenzione: picco {} oltre 0 dBFS, il WAV è stato limitato", {std::to_string(picco)}) << "\n";
     if (a.ha("--rapporto")) {
         json r = {{"analisi_disponibile", rapporto.analisiDisponibile},
                   {"analisi_da", rapporto.analisiDa},
@@ -382,8 +384,8 @@ int comandoParametri() {
 }
 
 int comandoAnalizza(const Argomenti& a) {
-    if (a.posizionali.size() != 1) throw std::runtime_error("serve un file sorgente .wav");
-    if (a.ha("--png")) throw std::runtime_error("il grafico PNG lo disegna il Python: uv run risintesi grafico FILE.sdif");
+    if (a.posizionali.size() != 1) throw std::runtime_error(tr("serve un file sorgente .wav"));
+    if (a.ha("--png")) throw std::runtime_error(tr("il grafico PNG lo disegna il Python: uv run risintesi grafico FILE.sdif"));
     OpzioniAnalisi op;
     std::vector<std::string> usate = {"--uscita"};
     if (a.ha("--banda")) {
@@ -400,7 +402,7 @@ int comandoAnalizza(const Argomenti& a) {
         usate.push_back(chiave);
     }
     for (const auto& [k, v] : a.valori)
-        if (std::find(usate.begin(), usate.end(), k) == usate.end()) throw std::runtime_error("opzione sconosciuta: " + k);
+        if (std::find(usate.begin(), usate.end(), k) == usate.end()) throw std::runtime_error(trf("opzione sconosciuta: {}", {k}));
     const std::string sorgente = a.posizionali[0];
     std::string uscita = a.uno("--uscita");
     if (uscita.empty()) uscita = percorsoUtf8(percorsoFs(sorgente).replace_extension(".sdif"));
@@ -409,7 +411,7 @@ int comandoAnalizza(const Argomenti& a) {
     const Analisi r = analizzaFile(sorgente, op);
     const double secondi = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     scriviFileSdif(uscita, r);
-    std::cout << "scritto " << uscita << "\n";
+    std::cout << trf("scritto {}", {uscita}) << "\n";
 
     int inclusi = 0, esclusi = 0;
     std::vector<const Parziale*> forti;
@@ -424,23 +426,27 @@ int comandoAnalizza(const Argomenti& a) {
     };
     std::stable_sort(forti.begin(), forti.end(), [&](const Parziale* x, const Parziale* y) { return energia(x) > energia(y); });
     char riga[256];
-    std::snprintf(riga, sizeof riga, "canale %s, %d flusso/i, %d frame ogni %.2f ms\n", r.metaTesto("canale").c_str(),
-                  r.canali, r.nFrame, r.passo * 1000);
-    std::cout << riga;
-    std::snprintf(riga, sizeof riga, "intervallo %.3f-%.3f s dall'inizio del file\n", r.t0, r.fine());
-    std::cout << riga;
-    std::cout << "parziali " << inclusi << ", esclusi per capacità " << esclusi << "\n";
+    auto fmt = [&riga](const char* formato, auto... valori) {
+        std::snprintf(riga, sizeof riga, formato, valori...);
+        return std::string(riga);
+    };
+    std::cout << trf("canale {}, {} flusso/i, {} frame ogni {} ms", {r.metaTesto("canale"), std::to_string(r.canali),
+                                                                    std::to_string(r.nFrame), fmt("%.2f", r.passo * 1000)})
+              << "\n";
+    std::cout << trf("intervallo {}-{} s dall'inizio del file", {fmt("%.3f", r.t0), fmt("%.3f", r.fine())}) << "\n";
+    std::cout << trf("parziali {}, esclusi per capacità {}", {std::to_string(inclusi), std::to_string(esclusi)}) << "\n";
     if (!forti.empty()) {
-        std::cout << "parziali più energetici (Hz mediani): ";
+        std::cout << tr("parziali più energetici (Hz mediani): ");
         for (std::size_t i = 0; i < forti.size() && i < 8; ++i) {
             std::snprintf(riga, sizeof riga, "%s%.1f", i ? ", " : "", double(forti[i]->freqMediana));
             std::cout << riga;
         }
         std::cout << "\n";
     }
-    std::cout << "bande di rumore " << r.nBande() << ", eventi " << r.eventi.size() << ", pause " << r.pause.size() << "\n";
-    std::snprintf(riga, sizeof riga, "tempo d'analisi %.3f s\n", secondi);
-    std::cout << riga;
+    std::cout << trf("bande di rumore {}, eventi {}, pause {}",
+                     {std::to_string(r.nBande()), std::to_string(r.eventi.size()), std::to_string(r.pause.size())})
+              << "\n";
+    std::cout << trf("tempo d'analisi {} s", {fmt("%.3f", secondi)}) << "\n";
     return 0;
 }
 
@@ -471,6 +477,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    impostaLingua(linguaDaAmbiente());
     try {
         std::vector<std::string> testi = argomentiUtf8(argc, argv);
         std::vector<char*> puntatori;
@@ -484,7 +491,7 @@ int main(int argc, char** argv) {
         uso();
         return a.comando.empty() || a.comando == "--aiuto" || a.comando == "-h" ? 0 : 1;
     } catch (const std::exception& e) {
-        std::cerr << "errore: " << e.what() << "\n";
+        std::cerr << trf("errore: {}", {e.what()}) << "\n";
         return 1;
     }
 }

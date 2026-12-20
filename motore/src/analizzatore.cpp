@@ -5,6 +5,7 @@
 // std::nearbyint, che come Python arrotonda i casi a metà al pari.
 
 #include "risintesi/analizzatore.h"
+#include "risintesi/lingua.h"
 #include "risintesi/percorsi.h"
 
 #include <algorithm>
@@ -78,7 +79,7 @@ std::vector<double> finestra(const std::string& tipo, std::size_t n) {
     std::vector<double> a;
     if (tipo == "blackmanharris") a = {0.35875, 0.48829, 0.14128, 0.01168};
     else if (tipo == "hann") a = {0.5, 0.5};
-    else throw std::invalid_argument("tipo di finestra sconosciuto: " + tipo + " (blackmanharris o hann)");
+    else throw std::invalid_argument(trf("tipo di finestra sconosciuto: {} (blackmanharris o hann)", {tipo}));
     std::vector<double> w(n);
     for (std::size_t j = 0; j < n; ++j) {
         double v = 0.0;
@@ -448,7 +449,7 @@ double numero(const std::string& nome, const std::string& testo) {
     }
     while (letti < testo.size() && std::isspace(static_cast<unsigned char>(testo[letti]))) ++letti;
     if (letti == 0 || letti != testo.size() || !std::isfinite(v))
-        throw std::invalid_argument("valore non numerico per " + nome + ": " + testo);
+        throw std::invalid_argument(trf("valore non numerico per {}: {}", {nome, testo}));
     return v;
 }
 
@@ -462,8 +463,8 @@ const std::vector<Accesso>& accessi() {
                          [campo, d](OpzioniAnalisi& o, const std::string& s) {
                              const double v = numero(d.nome, s);
                              if (v < d.minimo || v > d.massimo)
-                                 throw std::invalid_argument(d.nome + " deve stare fra " + numeroComePython(d.minimo) +
-                                                             " e " + numeroComePython(d.massimo));
+                                 throw std::invalid_argument(
+                                     trf("{} deve stare fra {} e {}", {d.nome, numeroComePython(d.minimo), numeroComePython(d.massimo)}));
                              o.*campo = v;
                          }});
         };
@@ -474,8 +475,8 @@ const std::vector<Accesso>& accessi() {
                          [campo, d](OpzioniAnalisi& o, const std::string& s) {
                              const double v = numero(d.nome, s);
                              if (v < d.minimo || v > d.massimo)
-                                 throw std::invalid_argument(d.nome + " deve stare fra " + numeroComePython(d.minimo) +
-                                                             " e " + numeroComePython(d.massimo));
+                                 throw std::invalid_argument(
+                                     trf("{} deve stare fra {} e {}", {d.nome, numeroComePython(d.minimo), numeroComePython(d.massimo)}));
                              o.eventi.*campo = v;
                          }});
         };
@@ -486,8 +487,8 @@ const std::vector<Accesso>& accessi() {
                          [campo, d](OpzioniAnalisi& o, const std::string& s) {
                              const double v = numero(d.nome, s);
                              if (v != std::floor(v) || v < d.minimo || v > d.massimo)
-                                 throw std::invalid_argument(d.nome + " deve essere un intero fra " +
-                                                             std::to_string(int(d.minimo)) + " e " + std::to_string(int(d.massimo)));
+                                 throw std::invalid_argument(trf("{} deve essere un intero fra {} e {}",
+                                     {d.nome, std::to_string(int(d.minimo)), std::to_string(int(d.massimo))}));
                              o.*campo = int(v);
                          }});
         };
@@ -497,7 +498,7 @@ const std::vector<Accesso>& accessi() {
             t.push_back({d, [campo](const OpzioniAnalisi& o) { return o.*campo; },
                          [campo, d](OpzioniAnalisi& o, const std::string& s) {
                              if (std::find(d.scelte.begin(), d.scelte.end(), s) == d.scelte.end())
-                                 throw std::invalid_argument("valore non ammesso per " + d.nome + ": " + s);
+                                 throw std::invalid_argument(trf("valore non ammesso per {}: {}", {d.nome, s}));
                              o.*campo = s;
                          }});
         };
@@ -515,8 +516,8 @@ const std::vector<Accesso>& accessi() {
                              }
                              const double v = numero(d.nome, s);
                              if (v < d.minimo || v > d.massimo)
-                                 throw std::invalid_argument(d.nome + " deve stare fra " + numeroComePython(d.minimo) +
-                                                             " e " + numeroComePython(d.massimo));
+                                 throw std::invalid_argument(
+                                     trf("{} deve stare fra {} e {}", {d.nome, numeroComePython(d.minimo), numeroComePython(d.massimo)}));
                              o.*campo = v;
                          }});
         };
@@ -558,7 +559,7 @@ const std::vector<Accesso>& accessi() {
 const Accesso& accesso(const std::string& nome) {
     for (const auto& a : accessi())
         if (a.d.nome == nome) return a;
-    throw std::invalid_argument("opzione d'analisi sconosciuta: " + nome);
+    throw std::invalid_argument(trf("opzione d'analisi sconosciuta: {}", {nome}));
 }
 
 } // namespace
@@ -579,7 +580,7 @@ void impostaOpzione(OpzioniAnalisi& op, const std::string& nome, const std::stri
 }
 
 std::vector<std::pair<double, double>> bandeRumore(double fmin, double fmax, int perOttava) {
-    if (perOttava < 1) throw std::invalid_argument("servono almeno 1 banda per ottava");
+    if (perOttava < 1) throw std::invalid_argument(tr("servono almeno 1 banda per ottava"));
     fmin = std::max(fmin, 20.0);
     const int kMin = int(std::floor(perOttava * std::log2(fmin / 1000.0)));
     const int kMax = int(std::ceil(perOttava * std::log2(fmax / 1000.0)));
@@ -598,7 +599,7 @@ Analisi analizzaSegnale(const AudioWav& audio, const OpzioniAnalisi& opzioni,
     OpzioniAnalisi op = opzioni;
     const double sr = audio.frequenza;
     const std::size_t nCanaliFile = audio.canali.size();
-    if (nCanaliFile == 0 || sr <= 0) throw std::invalid_argument("segnale vuoto");
+    if (nCanaliFile == 0 || sr <= 0) throw std::invalid_argument(tr("segnale vuoto"));
 
     // Scelta dei canali, come seleziona_canali().
     std::string canale = op.canale;
@@ -609,7 +610,7 @@ Analisi analizzaSegnale(const AudioWav& audio, const OpzioniAnalisi& opzioni,
     std::string nomeCanale = canale;
     if (nCanaliFile == 1) {
         if (canale != "mono" && canale != "L" && canale != "somma")
-            throw std::invalid_argument("il file è mono: il canale " + canale + " non esiste");
+            throw std::invalid_argument(trf("il file è mono: il canale {} non esiste", {canale}));
         segnali.push_back(copia(0));
         nomeCanale = "mono";
     } else if (canale == "L") {
@@ -624,17 +625,17 @@ Analisi analizzaSegnale(const AudioWav& audio, const OpzioniAnalisi& opzioni,
         segnali.push_back(copia(0));
         segnali.push_back(copia(1));
     } else {
-        throw std::invalid_argument("canale sconosciuto: " + canale + " (auto, L, R, somma, LR)");
+        throw std::invalid_argument(trf("canale sconosciuto: {} (auto, L, R, somma, LR)", {canale}));
     }
 
     const long i0 = arrotonda(op.inizio * sr);
     const long i1 = op.fine < 0 ? long(nTot) : std::min(long(nTot), arrotonda(op.fine * sr));
-    if (!(0 <= i0 && i0 < i1)) throw std::invalid_argument("intervallo temporale vuoto");
+    if (!(0 <= i0 && i0 < i1)) throw std::invalid_argument(tr("intervallo temporale vuoto"));
     const double bandaMax = std::min(op.bandaMax, 0.5 * sr * 0.98);
     op.bandaMax = bandaMax;
 
     const long n = arrotonda(op.finestraMs * 1e-3 * sr) / 2 * 2;
-    if (n < 4) throw std::invalid_argument("finestra troppo corta");
+    if (n < 4) throw std::invalid_argument(tr("finestra troppo corta"));
     const long passo = std::max(1L, arrotonda((op.passoMs > 0 ? op.passoMs : op.finestraMs / 4) * 1e-3 * sr));
     std::size_t nfft = std::size_t(1) << int(std::ceil(std::log2(double(n))));
     nfft *= std::size_t(std::max(1, op.zeroPadding));
@@ -902,9 +903,9 @@ std::vector<std::uint8_t> scriviSdif(const Analisi& an) {
 void scriviFileSdif(const std::string& percorso, const Analisi& analisi) {
     const auto dati = scriviSdif(analisi);
     std::ofstream f(percorsoFs(percorso), std::ios::binary);
-    if (!f) throw std::runtime_error("impossibile scrivere " + percorso);
+    if (!f) throw std::runtime_error(trf("impossibile scrivere {}", {percorso}));
     f.write(reinterpret_cast<const char*>(dati.data()), std::streamsize(dati.size()));
-    if (!f) throw std::runtime_error("errore di scrittura: " + percorso);
+    if (!f) throw std::runtime_error(trf("errore di scrittura: {}", {percorso}));
 }
 
 } // namespace ris

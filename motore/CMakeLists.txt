@@ -1,6 +1,7 @@
 add_library(risintesi_motore STATIC
   src/analizzatore.cpp
   src/accordatura.cpp
+  src/lingua.cpp
   src/motore.cpp
   src/parametri.cpp
   src/percorsi.cpp

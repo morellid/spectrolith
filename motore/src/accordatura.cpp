@@ -1,4 +1,5 @@
 #include "risintesi/accordatura.h"
+#include "risintesi/lingua.h"
 
 #include <cmath>
 #include <sstream>
@@ -43,34 +44,34 @@ double valoreGrado(const std::string& riga) {
     std::string t = pulisci(riga);
     const std::size_t spazio = t.find_first_of(" \t");
     if (spazio != std::string::npos) t = t.substr(0, spazio);
-    if (t.empty()) throw std::runtime_error("grado vuoto nel file Scala");
+    if (t.empty()) throw std::runtime_error(tr("grado vuoto nel file Scala"));
     if (t.find('.') != std::string::npos) return std::stod(t);
     const std::size_t barra = t.find('/');
     double rapporto = 0.0;
     if (barra != std::string::npos) {
         const double n = std::stod(t.substr(0, barra));
         const double d = std::stod(t.substr(barra + 1));
-        if (n <= 0 || d <= 0) throw std::runtime_error("rapporto non valido: " + t);
+        if (n <= 0 || d <= 0) throw std::runtime_error(trf("rapporto non valido: {}", {t}));
         rapporto = n / d;
     } else {
         rapporto = std::stod(t);
-        if (rapporto <= 0) throw std::runtime_error("rapporto non valido: " + t);
+        if (rapporto <= 0) throw std::runtime_error(trf("rapporto non valido: {}", {t}));
     }
     return 1200.0 * std::log2(rapporto);
 }
 
 std::vector<double> leggiScl(const std::string& testo, std::string& descrizione) {
     const auto r = significative(testo);
-    if (r.size() < 2) throw std::runtime_error("file Scala incompleto");
+    if (r.size() < 2) throw std::runtime_error(tr("file Scala incompleto"));
     descrizione = pulisci(r[0]);
     const int n = std::stoi(pulisci(r[1]));
-    if (n <= 0) throw std::runtime_error("il file Scala non ha gradi");
+    if (n <= 0) throw std::runtime_error(tr("il file Scala non ha gradi"));
     std::vector<double> cent;
     for (std::size_t i = 2; i < r.size() && static_cast<int>(cent.size()) < n; ++i) {
         if (pulisci(r[i]).empty()) continue;
         cent.push_back(valoreGrado(r[i]));
     }
-    if (static_cast<int>(cent.size()) != n) throw std::runtime_error("il file Scala dichiara più gradi di quelli presenti");
+    if (static_cast<int>(cent.size()) != n) throw std::runtime_error(tr("il file Scala dichiara più gradi di quelli presenti"));
     return cent;
 }
 
@@ -92,7 +93,7 @@ Accordatura Accordatura::daSclKbm(const std::string& testoScl, const std::string
     std::vector<std::string> r;
     for (const auto& riga : significative(testoKbm))
         if (!pulisci(riga).empty()) r.push_back(pulisci(riga));
-    if (r.size() < 7) throw std::runtime_error("file KBM incompleto");
+    if (r.size() < 7) throw std::runtime_error(tr("file KBM incompleto"));
     a.kbmDimensione_ = std::stoi(r[0]);
     a.kbmPrimo_ = std::stoi(r[1]);
     a.kbmUltimo_ = std::stoi(r[2]);
@@ -105,7 +106,7 @@ Accordatura Accordatura::daSclKbm(const std::string& testoScl, const std::string
         if (k >= r.size() || r[k] == "x" || r[k] == "X") a.kbmMappa_.push_back(-1);
         else a.kbmMappa_.push_back(std::stoi(r[k]));
     }
-    if (a.kbmFrequenza_ <= 0) throw std::runtime_error("frequenza di riferimento KBM non valida");
+    if (a.kbmFrequenza_ <= 0) throw std::runtime_error(tr("frequenza di riferimento KBM non valida"));
     return a;
 }
 
@@ -120,7 +121,7 @@ Accordatura Accordatura::daAscl(const std::string& testoAscl, const std::string&
         if (t.empty() || t[0] != '!' || p == std::string::npos) continue;
         std::istringstream in(t.substr(p + chiave.size()));
         in >> a.asclOttava_ >> a.asclGrado_ >> a.asclFrequenza_;
-        if (!in || a.asclFrequenza_ <= 0) throw std::runtime_error("direttiva REFERENCE_PITCH non valida");
+        if (!in || a.asclFrequenza_ <= 0) throw std::runtime_error(tr("direttiva REFERENCE_PITCH non valida"));
         trovato = true;
     }
     if (!trovato) {
