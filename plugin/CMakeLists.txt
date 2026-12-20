@@ -28,6 +28,11 @@ set(MODULI_JUCE juce::juce_audio_utils juce::juce_audio_processors juce::juce_gu
 
 target_sources(Spectrolith PRIVATE ${SORGENTI_PLUGIN})
 target_compile_definitions(Spectrolith PUBLIC ${DEFINIZIONI_JUCE})
+# ASIO per l'app Standalone su Windows: JUCE >= 8.0.10 include l'SDK di Steinberg
+# (GPLv3, compatibile con la AGPLv3 del progetto). Nessun download a parte.
+if(WIN32)
+  target_compile_definitions(Spectrolith PUBLIC JUCE_ASIO=1)
+endif()
 target_link_libraries(Spectrolith
   PRIVATE spectrolith_motore ${MODULI_JUCE}
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)

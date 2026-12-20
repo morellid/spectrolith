@@ -455,7 +455,9 @@ Da eseguire su macOS e su Windows. Le differenze di Windows sono segnate con **W
 
 ## Licenza
 
-Spectrolith è distribuito con licenza [GNU AGPL v3](LICENSE). Il plugin usa [JUCE](https://juce.com) 8.0.9, che si può usare con licenza AGPLv3 oppure con una licenza commerciale: un repository pubblico con il plugin compilato richiede l'AGPLv3 o una licenza JUCE adatta.
+Spectrolith è distribuito con licenza [GNU AGPL v3](LICENSE). Il plugin usa [JUCE](https://juce.com) 8.0.15, che si può usare con licenza AGPLv3 oppure con una licenza commerciale: un repository pubblico con il plugin compilato richiede l'AGPLv3 o una licenza JUCE adatta.
+
+Su Windows l'app Standalone supporta ASIO con l'SDK ASIO di Steinberg incluso in JUCE (GPLv3, compatibile con l'AGPLv3). Al primo avvio sceglie ASIO se c'è un driver installato; si cambia in *Options › Audio/MIDI Settings*.
 
 Il motore, l'analizzatore e la CLI non dipendono da JUCE.
 

@@ -46,10 +46,10 @@ if(SPECTROLITH_TEST)
 endif()
 
 if(SPECTROLITH_PLUGIN)
-  # JUCE 8.0.9 (commit f72bad64): licenza AGPLv3 o commerciale, vedi README.
+  # JUCE 8.0.15: licenza AGPLv3 o commerciale, vedi README. Da 8.0.10 include l'SDK ASIO (GPLv3).
   FetchContent_Declare(JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG 8.0.9
+    GIT_TAG 8.0.15
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(JUCE)
   add_subdirectory(plugin)

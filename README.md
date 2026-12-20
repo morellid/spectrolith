@@ -105,4 +105,4 @@ Push a tag such as `v0.2.0`: CI builds and tests the three systems and publishes
 
 ## License
 
-Spectrolith is released under the [GNU AGPL v3](LICENSE). The plugin uses [JUCE](https://juce.com) 8.0.9 under its AGPLv3 option. The engine, analyser and CLI do not depend on JUCE.
+Spectrolith is released under the [GNU AGPL v3](LICENSE). The plugin uses [JUCE](https://juce.com) 8.0.15 under its AGPLv3 option. On Windows the Standalone app supports ASIO through the Steinberg ASIO SDK bundled with JUCE (GPLv3, compatible with the AGPLv3). On first launch it picks ASIO if a driver is installed; change it in *Options › Audio/MIDI Settings*. The engine, analyser and CLI do not depend on JUCE.

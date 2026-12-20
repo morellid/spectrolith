@@ -5,7 +5,41 @@
 #include <algorithm>
 #include <cmath>
 
+#if defined(JUCE_WINDOWS) && defined(JUCE_ASIO) && defined(JucePlugin_Build_Standalone)
+ #if JUCE_WINDOWS && JUCE_ASIO && JucePlugin_Build_Standalone
+ #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+ #define SPECTROLITH_ASIO_PREDEFINITO 1
+ #endif
+#endif
+
 namespace {
+
+// Standalone su Windows: alla prima apertura, se non c'è ancora una configurazione audio
+// salvata e c'è un driver ASIO, usa ASIO invece di Windows Audio. Dopo, vale la scelta
+// fatta dall'utente in Options > Audio/MIDI Settings.
+void preferisciAsioSeNonConfigurato() {
+#ifdef SPECTROLITH_ASIO_PREDEFINITO
+    auto* h = juce::StandalonePluginHolder::getInstance();
+    if (h == nullptr || h->settings == nullptr) return;
+    if (h->settings->getXmlValue("audioSetup") != nullptr) return;
+    auto& dm = h->deviceManager;
+    const auto precedente = dm.getCurrentAudioDeviceType();
+    if (precedente == "ASIO") return;
+    for (auto* tipo : dm.getAvailableDeviceTypes()) {
+        if (tipo->getTypeName() != "ASIO") continue;
+        tipo->scanForDevices();
+        if (tipo->getDeviceNames().isEmpty()) return;
+        dm.setCurrentAudioDeviceType("ASIO", true);
+        if (dm.getCurrentAudioDevice() == nullptr) {
+            // Il driver ASIO predefinito non si apre: si torna al tipo precedente.
+            dm.setCurrentAudioDeviceType(precedente, true);
+            return;
+        }
+        if (auto xml = dm.createStateXml()) h->settings->setValue("audioSetup", xml.get());
+        return;
+    }
+#endif
+}
 
 constexpr double F_MIN = 20.0, F_MAX = 20000.0;
 
@@ -403,6 +437,8 @@ EditorSpectrolith::EditorSpectrolith(ProcessoreSpectrolith& p)
     aggiornaStato();
     startTimerHz(10);
     if (!p_.tutorialVisto()) apriTutorial(p_.passoTutorial());
+    if (p_.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        juce::MessageManager::callAsync([] { preferisciAsioSeNonConfigurato(); });
 }
 
 EditorSpectrolith::~EditorSpectrolith() { stopTimer(); }
