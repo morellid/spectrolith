@@ -63,11 +63,14 @@ jobs:
           cp -R build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3 pacchetto/
           cp build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith pacchetto/
           cp build/render/spectrolith-render pacchetto/
-          cp packaging/INSTALL-macos.txt pacchetto/INSTALL.txt
+          cp packaging/INSTALL-linux.txt pacchetto/INSTALL.txt
+          # Zip here: upload-artifact drops Unix permissions (executables would lose +x)
+          (cd pacchetto && zip -qry ../spectrolith-linux.zip .)
+          unzip -Z spectrolith-linux.zip | grep -E '^-rwx.* spectrolith-render$'
       - uses: actions/upload-artifact@v4
         with:
           name: spectrolith-linux
-          path: pacchetto
+          path: spectrolith-linux.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
@@ -114,10 +117,15 @@ jobs:
           cp -R build/plugin/Spectrolith_artefacts/Release/AU/Spectrolith.component pacchetto/
           cp -R build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith.app pacchetto/
           cp build/render/spectrolith-render pacchetto/
+          cp packaging/INSTALL-macos.txt pacchetto/INSTALL.txt
+          # Zip here: upload-artifact drops Unix permissions (the app would not launch)
+          ditto -c -k --norsrc pacchetto spectrolith-macos.zip
+          unzip -Z spectrolith-macos.zip | grep -E '^-rwx.* Spectrolith.app/Contents/MacOS/Spectrolith$'
+          unzip -Z spectrolith-macos.zip | grep -E '^-rwx.* spectrolith-render$'
       - uses: actions/upload-artifact@v4
         with:
           name: spectrolith-macos
-          path: pacchetto
+          path: spectrolith-macos.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
@@ -167,10 +175,11 @@ jobs:
           Copy-Item build\plugin\Spectrolith_artefacts\Release\Standalone\Spectrolith.exe pacchetto\
           Copy-Item build\render\Release\spectrolith-render.exe pacchetto\
           Copy-Item packaging\INSTALL-windows.txt pacchetto\INSTALL.txt
+          Compress-Archive -Path pacchetto\* -DestinationPath spectrolith-windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: spectrolith-windows
-          path: pacchetto
+          path: spectrolith-windows.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
@@ -194,7 +203,7 @@ jobs:
       - name: Archivi zip
         run: |
           for d in spectrolith-linux spectrolith-macos spectrolith-windows; do
-            (cd "$d" && zip -qry "../$d-${GITHUB_REF_NAME}.zip" .)
+            mv "$d/$d.zip" "$d-${GITHUB_REF_NAME}.zip"
           done
       - name: Crea la release
         env:

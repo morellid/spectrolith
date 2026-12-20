@@ -1,0 +1,10 @@
+Spectrolith for Linux (x86_64)
+==============================
+
+1. Copy Spectrolith.vst3 to ~/.vst3/
+2. Spectrolith (standalone app) and spectrolith-render can go anywhere,
+   e.g. ~/.local/bin/
+3. Restart your DAW and rescan plug-ins. Spectrolith is an instrument
+   from the maker "Controtempo".
+
+More: https://github.com/morellid/spectrolith
