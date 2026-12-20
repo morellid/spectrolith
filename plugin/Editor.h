@@ -18,7 +18,7 @@
 // Trascinando un rettangolo si scelgono intervallo e banda della prossima analisi.
 class Traiettorie : public juce::Component, private juce::Timer {
 public:
-    explicit Traiettorie(ProcessoreRisintesi& p);
+    explicit Traiettorie(ProcessoreSpectrolith& p);
     void paint(juce::Graphics& g) override;
     void resized() override { immagineValida_ = false; }
     void mouseDown(const juce::MouseEvent& e) override;
@@ -34,7 +34,7 @@ private:
     float xDaTempo(double t) const;
     double tempoDaX(float x) const;
 
-    ProcessoreRisintesi& p_;
+    ProcessoreSpectrolith& p_;
     std::shared_ptr<const ris::Modello> modello_;
     juce::Image immagine_;
     bool immagineValida_ = false;
@@ -47,7 +47,7 @@ private:
 // avanzamento, annullamento e rianalisi.
 class PannelloAnalisi : public juce::Component, private juce::Timer {
 public:
-    explicit PannelloAnalisi(ProcessoreRisintesi& p);
+    explicit PannelloAnalisi(ProcessoreSpectrolith& p);
     void resized() override;
     void paint(juce::Graphics& g) override;
     void avviso(const juce::String& testo, bool errore = false);
@@ -65,7 +65,7 @@ private:
         std::unique_ptr<juce::TextEditor> testo;
         std::unique_ptr<juce::ComboBox> scelta;
     };
-    ProcessoreRisintesi& p_;
+    ProcessoreSpectrolith& p_;
     juce::TextButton analizza_{trUi("Analizza…")}, rianalizza_{trUi("Rianalizza")}, annulla_{trUi("Annulla")},
         tutto_{trUi("Tutto il file")}, predefiniti_{trUi("Valori predefiniti")},
         salva_{trUi("Salva .sdif accanto alla sorgente")};
@@ -78,10 +78,10 @@ private:
     int versione_ = -1;
 };
 
-class EditorRisintesi : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
+class EditorSpectrolith : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
 public:
-    explicit EditorRisintesi(ProcessoreRisintesi& p);
-    ~EditorRisintesi() override;
+    explicit EditorSpectrolith(ProcessoreSpectrolith& p);
+    ~EditorSpectrolith() override;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -97,7 +97,7 @@ private:
     void scegliFile(const juce::String& titolo, const juce::String& filtri, std::function<void(const juce::File&)> poi,
                     bool cartella = false, bool salva = false);
 
-    ProcessoreRisintesi& p_;
+    ProcessoreSpectrolith& p_;
     void scegliWavDaAnalizzare();
     std::vector<PassoTutorial> passiTutorial();
 
@@ -128,5 +128,5 @@ private:
     std::unique_ptr<Tutorial> tutorial_, daEliminare_;
     bool notaSuonata_ = false; // per il passo «Suona» della guida
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorRisintesi)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditorSpectrolith)
 };

@@ -54,7 +54,7 @@ struct Analisi {
     void completa();
 };
 
-// Legge un file SDIF da memoria. Accetta i file di Risintesi e i 1TRC/RBEP di
+// Legge un file SDIF da memoria. Accetta i file di Spectrolith e i 1TRC/RBEP di
 // altri programmi (SPEAR, Loris). Lancia std::runtime_error se il file non è valido.
 Analisi leggiSdif(const std::vector<std::uint8_t>& dati);
 std::vector<std::uint8_t> leggiFileBinario(const std::string& percorso);

@@ -15,7 +15,7 @@ Lingua lingua();
 void impostaLingua(Lingua l);
 // "it", "it_IT", "it-IT.UTF-8", "Italian"… danno l'italiano; tutto il resto l'inglese.
 Lingua linguaDaCodice(const std::string& codice);
-// Dall'ambiente: RISINTESI_LINGUA, poi LC_ALL, LC_MESSAGES, LANG. Inglese se non c'è nulla.
+// Dall'ambiente: SPECTROLITH_LINGUA, poi LC_ALL, LC_MESSAGES, LANG. Inglese se non c'è nulla.
 Lingua linguaDaAmbiente();
 
 // Il testo nella lingua corrente. Un testo senza traduzione resta in italiano

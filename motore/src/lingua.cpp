@@ -1,4 +1,4 @@
-#include "risintesi/lingua.h"
+#include "spectrolith/lingua.h"
 
 #include <atomic>
 #include <cctype>
@@ -86,10 +86,6 @@ const std::unordered_map<std::string, std::string>& inglese() {
          "the file is not a Spectrolith session"},
         {"sessione di una versione più recente di Spectrolith",
          "session from a newer version of Spectrolith"},
-        {"il file non è una sessione di Risintesi",
-         "the file is not a Risintesi session"},
-        {"sessione di una versione più recente di Risintesi",
-         "session from a newer version of Risintesi"},
         {"analisi: {}",
          "analysis: {}"},
         {"MANCANTE",
@@ -128,8 +124,8 @@ const std::unordered_map<std::string, std::string>& inglese() {
          "unsupported bit depth"},
         {"Uso:",
          "Usage:"},
-        {"Stesse opzioni e valori predefiniti di `uv run risintesi analizza` (vedi README).",
-         "Same options and defaults as `uv run risintesi analizza` (see README)."},
+        {"Stesse opzioni e valori predefiniti di `uv run spectrolith analizza` (vedi README).",
+         "Same options and defaults as `uv run spectrolith analizza` (see README)."},
         {"argomento non riconosciuto: {}",
          "unrecognised argument: {}"},
         {"serve id=valore: {}",
@@ -152,8 +148,8 @@ const std::unordered_map<std::string, std::string>& inglese() {
          "warning: peak {} above 0 dBFS, the WAV was clipped"},
         {"serve un file sorgente .wav",
          "a source .wav file is required"},
-        {"il grafico PNG lo disegna il Python: uv run risintesi grafico FILE.sdif",
-         "the PNG plot is drawn by the Python tool: uv run risintesi grafico FILE.sdif"},
+        {"il grafico PNG lo disegna il Python: uv run spectrolith grafico FILE.sdif",
+         "the PNG plot is drawn by the Python tool: uv run spectrolith grafico FILE.sdif"},
         {"opzione sconosciuta: {}",
          "unknown option: {}"},
         {"canale {}, {} flusso/i, {} frame ogni {} ms",
@@ -719,7 +715,7 @@ Lingua linguaDaCodice(const std::string& codice) {
 }
 
 Lingua linguaDaAmbiente() {
-    for (const char* nome : {"RISINTESI_LINGUA", "LC_ALL", "LC_MESSAGES", "LANG"}) {
+    for (const char* nome : {"SPECTROLITH_LINGUA", "LC_ALL", "LC_MESSAGES", "LANG"}) {
         const char* v = std::getenv(nome);
         if (v != nullptr && *v != '\0') return linguaDaCodice(v);
     }

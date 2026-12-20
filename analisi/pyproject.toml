@@ -1,7 +1,7 @@
 [project]
-name = "risintesi-analisi"
+name = "spectrolith-analisi"
 version = "0.1.0"
-description = "Analizzatore offline di Risintesi: traccia i parziali, il rumore e gli eventi e scrive un file SDIF."
+description = "Analizzatore offline di Spectrolith: traccia i parziali, il rumore e gli eventi e scrive un file SDIF."
 requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.11.2",
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.scripts]
-risintesi = "risintesi_analisi.cli:main"
+spectrolith = "spectrolith_analisi.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]

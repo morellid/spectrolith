@@ -1,11 +1,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "risintesi/accordatura.h"
-#include "risintesi/analisi.h"
-#include "risintesi/motore.h"
-#include "risintesi/percorsi.h"
-#include "risintesi/sessione.h"
+#include "spectrolith/accordatura.h"
+#include "spectrolith/analisi.h"
+#include "spectrolith/motore.h"
+#include "spectrolith/percorsi.h"
+#include "spectrolith/sessione.h"
 
 #include <cmath>
 #include <cstring>
@@ -18,7 +18,7 @@
 using namespace ris;
 
 #ifndef CARTELLA_ACCORDATURE
-#error "CARTELLA_ACCORDATURE deve puntare a tunings/"
+#error "CARTELLA_ACCORDATURE deve puntare a test/accordature/"
 #endif
 
 namespace {
@@ -219,12 +219,8 @@ TEST_CASE("accordature del repository: 01 Sole in SCL+KBM e in ASCL") {
     for (int k = 0; k < 6; ++k) CHECK(kbm.frequenza(60 + k, 0.0, 0, 0.0) == doctest::Approx(attese[k]).epsilon(1e-5));
     const Accordatura ascl = leggiAccordatura(accordatura("01-sole-soho.ascl"));
     for (int k = 0; k < 6; ++k) CHECK(ascl.frequenza(60 + k, 0.0, 60, 0.0) == doctest::Approx(attese[k]).epsilon(1e-5));
-    // Tutte le 16 accordature si leggono.
-    for (const char* n : {"02-venere-parker-fields", "03-giove-juno-toni", "04-urano-voyager2-2684754",
-                          "06-saturno-cassini-aurore", "07-giove-juno-aurore", "08-nettuno-voyager2-1139038",
-                          "09-terra-injun3-chorus", "10-terra-van-allen-earthsong", "11-terra-van-allen-whistlers",
-                          "12-marte-perseverance-vento", "13-marte-perseverance-vortice", "14-marte-perseverance-laser",
-                          "15-saturno-cassini-fulmini", "16-tempel-1-stardust"}) {
+    // Le accordature di prova: ASCL e SCL+KBM della stessa scala danno le stesse frequenze.
+    for (const char* n : {"01-sole-soho", "05-ganimede-juno"}) {
         const Accordatura x = leggiAccordatura(accordatura(std::string(n) + ".ascl"));
         const Accordatura y = leggiAccordatura(accordatura(std::string(n) + ".kbm"));
         for (int k = 0; k < 8; ++k)
@@ -325,6 +321,9 @@ TEST_CASE("sessione: andata e ritorno del JSON") {
     CHECK(v.parametri[P_VELOCITA] == doctest::Approx(4.0f));
     CHECK(v.parametri[P_DENSITA] == doctest::Approx(1.0f));
     CHECK_THROWS(sessioneDaJson(R"({"formato":"risintesi-sessione","versione":2})"));
+    // Il formato si chiama ora spectrolith-sessione; il nome vecchio resta leggibile.
+    CHECK(sessioneDaJson(R"({"formato":"spectrolith-sessione","versione":1,"parametri":{"velocita":2}})")
+              .parametri[P_VELOCITA] == doctest::Approx(2.0f));
     CHECK_THROWS(sessioneDaJson("non json"));
 }
 

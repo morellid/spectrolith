@@ -1,4 +1,4 @@
-"""Parità fra l'analizzatore Python e quello C++ (`risintesi-render analizza`).
+"""Parità fra l'analizzatore Python e quello C++ (`spectrolith-render analizza`).
 
 Gli stessi segnali sintetici passano per le due implementazioni; i due file
 SDIF riletti devono descrivere la stessa analisi. Le tolleranze sono scritte
@@ -16,8 +16,8 @@ import numpy.typing as npt
 import pytest
 import soundfile as sf
 
-from risintesi_analisi import sdif
-from risintesi_analisi.analisi import Opzioni, analizza_file
+from spectrolith_analisi import sdif
+from spectrolith_analisi.analisi import Opzioni, analizza_file
 
 from .cpp import analizza_cpp, argomenti_cli, cli
 from .segnali import SR, glissando, impulsi, toni
@@ -102,7 +102,7 @@ def _uguali_meta(a: sdif.Analisi, b: sdif.Analisi) -> None:
             assert b.meta[k] == a.meta[k], k
             continue
         assert vb == pytest.approx(va, rel=TOLLERANZA_META, abs=1e-15), k
-    assert b.meta["analizzatore"].startswith("risintesi-motore ")
+    assert b.meta["analizzatore"].startswith("spectrolith-motore ")
 
 
 @pytest.mark.parametrize("nome", list(CASI))

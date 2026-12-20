@@ -1,5 +1,5 @@
-#include "risintesi/accordatura.h"
-#include "risintesi/lingua.h"
+#include "spectrolith/accordatura.h"
+#include "spectrolith/lingua.h"
 
 #include <cmath>
 #include <sstream>

@@ -13,8 +13,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from risintesi_analisi import sdif
-from risintesi_analisi.analisi import Opzioni, analizza_segnale
+from spectrolith_analisi import sdif
+from spectrolith_analisi.analisi import Opzioni, analizza_segnale
 
 from .segnali import SR, impulsi, toni
 

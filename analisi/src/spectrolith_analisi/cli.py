@@ -1,4 +1,4 @@
-"""Riga di comando: ``risintesi analizza``, ``risintesi info``, ``risintesi grafico``, ``risintesi confronta``."""
+"""Riga di comando: ``spectrolith analizza``, ``spectrolith info``, ``spectrolith grafico``, ``spectrolith confronta``."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .grafico import disegna
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="risintesi", description="Analizzatore offline di Risintesi.")
+    p = argparse.ArgumentParser(prog="spectrolith", description="Analizzatore offline di Spectrolith.")
     sub = p.add_subparsers(dest="comando", required=True)
 
     a = sub.add_parser("analizza", help="analizza un WAV e scrive un file .sdif")

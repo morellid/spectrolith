@@ -1,7 +1,7 @@
-#include "risintesi/wav.h"
-#include "risintesi/lingua.h"
-#include "risintesi/percorsi.h"
-#include "risintesi/analisi.h"
+#include "spectrolith/wav.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/percorsi.h"
+#include "spectrolith/analisi.h"
 
 #include <algorithm>
 #include <cmath>

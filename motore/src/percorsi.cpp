@@ -1,4 +1,4 @@
-#include "risintesi/percorsi.h"
+#include "spectrolith/percorsi.h"
 
 #include <array>
 #include <cctype>

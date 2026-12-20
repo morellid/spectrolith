@@ -1,6 +1,6 @@
 #include "Editor.h"
 
-#include "risintesi/lingua.h"
+#include "spectrolith/lingua.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +28,7 @@ juce::String ui(const std::string& testo) { return juce::String::fromUTF8(testo.
 
 // --- Traiettorie ---
 
-Traiettorie::Traiettorie(ProcessoreRisintesi& p) : p_(p), modello_(p.motore().modello()) { startTimerHz(30); }
+Traiettorie::Traiettorie(ProcessoreSpectrolith& p) : p_(p), modello_(p.motore().modello()) { startTimerHz(30); }
 
 float Traiettorie::xDaTempo(double t) const {
     if (!modello_ || modello_->analisi.durata() <= 0) return 0.0f;
@@ -178,7 +178,7 @@ void Traiettorie::paint(juce::Graphics& g) {
 
 // --- Pannello dell'analisi ---
 
-PannelloAnalisi::PannelloAnalisi(ProcessoreRisintesi& p) : p_(p) {
+PannelloAnalisi::PannelloAnalisi(ProcessoreSpectrolith& p) : p_(p) {
     for (auto* b : {&analizza_, &rianalizza_, &annulla_, &tutto_, &predefiniti_, &salva_}) addAndMakeVisible(*b);
     analizza_.setTooltip(trUi("Sceglie un WAV e lo analizza con le opzioni qui sotto"));
     rianalizza_.setTooltip(trUi("Rianalizza la sorgente con le opzioni qui sotto"));
@@ -293,8 +293,8 @@ void PannelloAnalisi::timerCallback() {
     if (p_.versione() != versione_) {
         aggiornaValori();
         const auto tipo = p_.tipoUltimoMessaggio();
-        if (tipo != ProcessoreRisintesi::TipoMessaggio::Generico)
-            avviso(juce::String::fromUTF8(p_.ultimoMessaggio().c_str()), tipo == ProcessoreRisintesi::TipoMessaggio::ErroreAnalisi);
+        if (tipo != ProcessoreSpectrolith::TipoMessaggio::Generico)
+            avviso(juce::String::fromUTF8(p_.ultimoMessaggio().c_str()), tipo == ProcessoreSpectrolith::TipoMessaggio::ErroreAnalisi);
     }
 }
 
@@ -329,7 +329,7 @@ void PannelloAnalisi::resized() {
 
 // --- Editor ---
 
-EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
+EditorSpectrolith::EditorSpectrolith(ProcessoreSpectrolith& p)
     : juce::AudioProcessorEditor(p), p_(p), traiettorie_(p), pannelloAnalisi_(p) {
     for (auto* b : {&analizza_, &analisi_, &sorgente_, &accordatura_, &dodiciTet_, &sessione_, &esporta_, &cartella_, &guida_})
         addAndMakeVisible(*b);
@@ -405,9 +405,9 @@ EditorRisintesi::EditorRisintesi(ProcessoreRisintesi& p)
     if (!p_.tutorialVisto()) apriTutorial(p_.passoTutorial());
 }
 
-EditorRisintesi::~EditorRisintesi() { stopTimer(); }
+EditorSpectrolith::~EditorSpectrolith() { stopTimer(); }
 
-void EditorRisintesi::paint(juce::Graphics& g) {
+void EditorSpectrolith::paint(juce::Graphics& g) {
     g.fillAll(SFONDO);
     if (trascinamento_) {
         g.setColour(ACCENTO);
@@ -415,7 +415,7 @@ void EditorRisintesi::paint(juce::Graphics& g) {
     }
 }
 
-void EditorRisintesi::resized() {
+void EditorSpectrolith::resized() {
     auto r = getLocalBounds().reduced(8);
     auto riga = r.removeFromTop(28);
     guida_.setBounds(riga.removeFromRight(32).reduced(2, 0));
@@ -440,19 +440,19 @@ void EditorRisintesi::resized() {
     if (tutorial_) tutorial_->setBounds(getLocalBounds());
 }
 
-void EditorRisintesi::scegliWavDaAnalizzare() {
+void EditorSpectrolith::scegliWavDaAnalizzare() {
     scegliFile(trUi("WAV da analizzare"), "*.wav;*.wave", [this](const juce::File& f) {
         pannelloAnalisi_.avviso(juce::String::fromUTF8(p_.analizza(f).c_str()));
     });
 }
 
-bool EditorRisintesi::isInterestedInFileDrag(const juce::StringArray& files) {
+bool EditorSpectrolith::isInterestedInFileDrag(const juce::StringArray& files) {
     for (const auto& f : files)
         if (estensioneAccettata(f)) return true;
     return false;
 }
 
-void EditorRisintesi::filesDropped(const juce::StringArray& files, int, int) {
+void EditorSpectrolith::filesDropped(const juce::StringArray& files, int, int) {
     trascinamento_ = false;
     // Prima l'analisi, poi sorgente e accordatura: così la sorgente trascinata
     // insieme all'analisi non viene sostituita da quella indicata nei metadati.
@@ -482,7 +482,7 @@ void EditorRisintesi::filesDropped(const juce::StringArray& files, int, int) {
     repaint();
 }
 
-void EditorRisintesi::scegliFile(const juce::String& titolo, const juce::String& filtri,
+void EditorSpectrolith::scegliFile(const juce::String& titolo, const juce::String& filtri,
                                  std::function<void(const juce::File&)> poi, bool cartella, bool salva) {
     juce::File iniziale = p_.cartellaProgetto();
     scelta_ = std::make_unique<juce::FileChooser>(titolo, iniziale, filtri);
@@ -496,7 +496,7 @@ void EditorRisintesi::scegliFile(const juce::String& titolo, const juce::String&
     });
 }
 
-void EditorRisintesi::timerCallback() {
+void EditorSpectrolith::timerCallback() {
     if (p_.versione() != versione_) aggiornaStato();
     const auto& s = p_.motore().stato();
     if (s.vociAttive.load() > 0) notaSuonata_ = true;
@@ -508,7 +508,7 @@ void EditorRisintesi::timerCallback() {
     contatori_.setColour(juce::Label::textColourId, s.esclusiPerCapacita.load() > 0 ? ACCENTO : TESTO);
 }
 
-void EditorRisintesi::aggiornaStato() {
+void EditorSpectrolith::aggiornaStato() {
     versione_ = p_.versione();
     const ris::Sessione s = p_.sessioneCorrente();
     const ris::RapportoDipendenze r = p_.rapporto();
@@ -542,7 +542,7 @@ void EditorRisintesi::aggiornaStato() {
 
 // --- Guida passo passo ---
 
-void EditorRisintesi::apriTutorial(int passo) {
+void EditorSpectrolith::apriTutorial(int passo) {
     notaSuonata_ = false;
     tutorial_ = std::make_unique<Tutorial>(passiTutorial(), passo);
     tutorial_->onCambioPasso = [this](int n) { p_.impostaPassoTutorial(n); };
@@ -553,7 +553,7 @@ void EditorRisintesi::apriTutorial(int passo) {
     tutorial_->vaiA(tutorial_->passo());
 }
 
-void EditorRisintesi::chiudiTutorial(bool) {
+void EditorSpectrolith::chiudiTutorial(bool) {
     // Finita o chiusa, non si riapre più da sola: resta il pulsante «?».
     p_.segnaTutorialVisto();
     p_.impostaPassoTutorial(0);
@@ -564,7 +564,7 @@ void EditorRisintesi::chiudiTutorial(bool) {
     schede_.setCurrentTabIndex(0);
 }
 
-std::vector<PassoTutorial> EditorRisintesi::passiTutorial() {
+std::vector<PassoTutorial> EditorSpectrolith::passiTutorial() {
     auto u = [](const char* t) { return trUi(t); };
     const bool standalone = p_.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
     auto bersaglio = [](juce::Component& c) { return [&c] { return &c; }; };

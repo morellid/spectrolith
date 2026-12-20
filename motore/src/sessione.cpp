@@ -1,6 +1,6 @@
-#include "risintesi/sessione.h"
-#include "risintesi/lingua.h"
-#include "risintesi/wav.h"
+#include "spectrolith/sessione.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/wav.h"
 
 #include <nlohmann/json.hpp>
 
@@ -102,7 +102,7 @@ std::vector<std::uint8_t> daBase64(const std::string& s) {
 
 std::string sessioneInJson(const Sessione& s, bool incorporaAnalisi) {
     json j;
-    j["formato"] = "risintesi-sessione";
+    j["formato"] = "spectrolith-sessione";
     j["versione"] = 1;
     j["cartella_progetto"] = s.cartellaProgetto;
     json an = dipendenzaInJson(s.analisi);
@@ -132,9 +132,11 @@ Sessione sessioneDaJson(const std::string& testo) {
     } catch (const std::exception& e) {
         throw std::runtime_error(trf("sessione non leggibile: {}", {e.what()}));
     }
-    if (!j.is_object() || j.value("formato", "") != "risintesi-sessione")
-        throw std::runtime_error(tr("il file non è una sessione di Risintesi"));
-    if (j.value("versione", 0) > 1) throw std::runtime_error(tr("sessione di una versione più recente di Risintesi"));
+    // «risintesi-sessione» è il nome del formato prima che lo strumento si chiamasse Spectrolith.
+    const std::string formato = j.is_object() ? j.value("formato", "") : "";
+    if (formato != "spectrolith-sessione" && formato != "risintesi-sessione")
+        throw std::runtime_error(tr("il file non è una sessione di Spectrolith"));
+    if (j.value("versione", 0) > 1) throw std::runtime_error(tr("sessione di una versione più recente di Spectrolith"));
     Sessione s;
     s.cartellaProgetto = j.value("cartella_progetto", "");
     if (j.contains("analisi")) {

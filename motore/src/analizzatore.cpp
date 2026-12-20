@@ -1,12 +1,12 @@
-// Porting fedele di analisi/src/risintesi_analisi/{analisi,eventi,sdif}.py.
+// Porting fedele di analisi/src/spectrolith_analisi/{analisi,eventi,sdif}.py.
 // Le espressioni numeriche seguono l'ordine di quelle Python, così che i due
 // analizzatori diano gli stessi risultati a meno degli arrotondamenti della FFT
 // (vedi test/test_parita.py). Dove il Python arrotonda con round() si usa
 // std::nearbyint, che come Python arrotonda i casi a metà al pari.
 
-#include "risintesi/analizzatore.h"
-#include "risintesi/lingua.h"
-#include "risintesi/percorsi.h"
+#include "spectrolith/analizzatore.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/percorsi.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -22,8 +22,8 @@
 #include <numeric>
 #include <tuple>
 
-#ifndef RISINTESI_VERSIONE
-#define RISINTESI_VERSIONE "0.1.0"
+#ifndef SPECTROLITH_VERSIONE
+#define SPECTROLITH_VERSIONE "0.1.0"
 #endif
 
 namespace ris {
@@ -771,9 +771,9 @@ Analisi analizzaSegnale(const AudioWav& audio, const OpzioniAnalisi& opzioni,
     const double rms = mix.empty() ? 0.0 : std::sqrt(quad / double(mix.size()));
 
     auto& m = a.meta;
-    m["formato"] = "risintesi-analisi";
+    m["formato"] = "spectrolith-analisi";
     m["versione_formato"] = "1";
-    m["analizzatore"] = std::string("risintesi-motore ") + RISINTESI_VERSIONE;
+    m["analizzatore"] = std::string("spectrolith-motore ") + SPECTROLITH_VERSIONE;
     m["data"] = dataUtc();
     m["canale"] = nomeCanale;
     m["inizio_s"] = numeroComePython(double(i0) / sr);

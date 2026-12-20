@@ -5,9 +5,9 @@
 // caricamento è in corso, quel blocco esce in silenzio.
 #pragma once
 
-#include "risintesi/accordatura.h"
-#include "risintesi/analisi.h"
-#include "risintesi/parametri.h"
+#include "spectrolith/accordatura.h"
+#include "spectrolith/analisi.h"
+#include "spectrolith/parametri.h"
 
 #include <array>
 #include <atomic>

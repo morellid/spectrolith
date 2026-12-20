@@ -3,10 +3,10 @@
 // legge e scrive. Lo schema è descritto in FORMATO.md.
 #pragma once
 
-#include "risintesi/accordatura.h"
-#include "risintesi/motore.h"
-#include "risintesi/parametri.h"
-#include "risintesi/percorsi.h"
+#include "spectrolith/accordatura.h"
+#include "spectrolith/motore.h"
+#include "spectrolith/parametri.h"
+#include "spectrolith/percorsi.h"
 
 #include <array>
 #include <cstdint>

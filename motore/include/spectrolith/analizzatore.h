@@ -1,13 +1,13 @@
 // Analizzatore sinusoidale: la stessa analisi del pacchetto Python
 // `analisi/` (vedi FORMATO.md), senza dipendenze esterne. Lo usano il plugin,
-// l'app Standalone, `risintesi-render analizza` e i test.
+// l'app Standalone, `spectrolith-render analizza` e i test.
 //
 // Thread: le funzioni non hanno stato condiviso; si possono chiamare da
 // qualsiasi thread tranne quello audio, perché allocano e durano secondi.
 #pragma once
 
-#include "risintesi/analisi.h"
-#include "risintesi/wav.h"
+#include "spectrolith/analisi.h"
+#include "spectrolith/wav.h"
 
 #include <cstdint>
 #include <functional>
@@ -18,7 +18,7 @@
 
 namespace ris {
 
-// Nomi e valori predefiniti identici alla CLI Python (`risintesi analizza`).
+// Nomi e valori predefiniti identici alla CLI Python (`spectrolith analizza`).
 struct OpzioniEventi {
     double salitaDb = 12.0;
     double sogliaDb = -40.0;

@@ -1,11 +1,11 @@
-// risintesi-render: crea sessioni, verifica dipendenze e produce render offline
+// spectrolith-render: crea sessioni, verifica dipendenze e produce render offline
 // con lo stesso motore del plugin. Vedi README.md per gli esempi.
 
-#include "risintesi/analizzatore.h"
-#include "risintesi/lingua.h"
-#include "risintesi/motore.h"
-#include "risintesi/sessione.h"
-#include "risintesi/wav.h"
+#include "spectrolith/analizzatore.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/motore.h"
+#include "spectrolith/sessione.h"
+#include "spectrolith/wav.h"
 
 #include <nlohmann/json.hpp>
 
@@ -38,21 +38,21 @@ void uso() {
     std::cout << tr("Uso:") <<
         R"(
 
-  risintesi-render sessione --analisi FILE.sdif [--accordatura FILE.ascl|.scl] [--kbm FILE.kbm]
+  spectrolith-render sessione --analisi FILE.sdif [--accordatura FILE.ascl|.scl] [--kbm FILE.kbm]
                    [--sorgente FILE.wav] [--radice CARTELLA] [--param id=valore]...
                    [--variante A|B|C|D id=valore,id=valore] [--non-incorporare] --uscita SESSIONE.json
-  risintesi-render render --sessione SESSIONE.json [--partitura PARTITURA.json] --uscita FILE.wav
+  spectrolith-render render --sessione SESSIONE.json [--partitura PARTITURA.json] --uscita FILE.wav
                    [--stem] [--radice CARTELLA]... [--frequenza 48000] [--bit 24] [--durata SECONDI]
                    [--rapporto RAPPORTO.json] [--salva-sessione SESSIONE.json]
-  risintesi-render verifica --sessione SESSIONE.json [--radice CARTELLA]...
-  risintesi-render parametri
-  risintesi-render analizza SORGENTE.wav [-o FILE.sdif] [--canale auto|L|R|somma|LR] [--inizio S] [--fine S]
+  spectrolith-render verifica --sessione SESSIONE.json [--radice CARTELLA]...
+  spectrolith-render parametri
+  spectrolith-render analizza SORGENTE.wav [-o FILE.sdif] [--canale auto|L|R|somma|LR] [--inizio S] [--fine S]
                    [--banda MIN_HZ MAX_HZ] [--finestra-ms 85] [--passo-ms MS] [--tipo-finestra blackmanharris|hann]
                    [--zero-padding 2] [--soglia-db -80] [--dinamica-db 60] [--separazione-hz 0]
                    [--tolleranza-cent 50] [--durata-minima-ms 50] [--capacita 128] [--riferimento-hz 0]
                    [--bande-per-ottava 3] [--eventi-salita-db 12] [--eventi-soglia-db -40]
                    [--eventi-distanza-ms 50] [--eventi-coda-db 30] [--pausa-db -40] [--pausa-minima-ms 200]
-                   )" << tr("Stesse opzioni e valori predefiniti di `uv run risintesi analizza` (vedi README).")
+                   )" << tr("Stesse opzioni e valori predefiniti di `uv run spectrolith analizza` (vedi README).")
               << "\n";
 }
 
@@ -385,7 +385,7 @@ int comandoParametri() {
 
 int comandoAnalizza(const Argomenti& a) {
     if (a.posizionali.size() != 1) throw std::runtime_error(tr("serve un file sorgente .wav"));
-    if (a.ha("--png")) throw std::runtime_error(tr("il grafico PNG lo disegna il Python: uv run risintesi grafico FILE.sdif"));
+    if (a.ha("--png")) throw std::runtime_error(tr("il grafico PNG lo disegna il Python: uv run spectrolith grafico FILE.sdif"));
     OpzioniAnalisi op;
     std::vector<std::string> usate = {"--uscita"};
     if (a.ha("--banda")) {

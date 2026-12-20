@@ -1,6 +1,6 @@
 #include "Tutorial.h"
 
-#include "risintesi/lingua.h"
+#include "spectrolith/lingua.h"
 
 namespace {
 

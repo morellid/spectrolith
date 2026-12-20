@@ -6,9 +6,9 @@
 #include "Editor.h"
 #include "Processore.h"
 
-#include "risintesi/lingua.h"
-#include "risintesi/sessione.h"
-#include "risintesi/wav.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/sessione.h"
+#include "spectrolith/wav.h"
 
 #include <algorithm>
 #include <cmath>
@@ -84,7 +84,7 @@ struct Nota {
 };
 
 // Elabora `secondi` di audio. `trasporto(blocco, testina)` aggiorna la testina prima di ogni blocco.
-Uscita rendi(ProcessoreRisintesi& p, double secondi, std::vector<Nota> eventi,
+Uscita rendi(ProcessoreSpectrolith& p, double secondi, std::vector<Nota> eventi,
              std::function<void(long, TestinaFinta&)> trasporto = {}) {
     TestinaFinta th;
     p.setPlayHead(&th);
@@ -150,22 +150,22 @@ double rms(const std::vector<float>& x, double t0, double t1) {
     return std::sqrt(s / double(b - a));
 }
 
-void imposta(ProcessoreRisintesi& p, int i, float valore) {
+void imposta(ProcessoreSpectrolith& p, int i, float valore) {
     auto* par = p.parametro(i);
     par->setValueNotifyingHost(par->convertTo0to1(valore));
 }
 
-std::string stato(ProcessoreRisintesi& p) {
+std::string stato(ProcessoreSpectrolith& p) {
     juce::MemoryBlock m;
     p.getStateInformation(m);
     return m.toString().toStdString();
 }
 
-void richiama(ProcessoreRisintesi& p, const std::string& s) { p.setStateInformation(s.data(), int(s.size())); }
+void richiama(ProcessoreSpectrolith& p, const std::string& s) { p.setStateInformation(s.data(), int(s.size())); }
 
 // Cartella temporanea che si cancella da sola.
 struct CartellaTemporanea {
-    juce::File dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("risintesi-prova", "");
+    juce::File dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("spectrolith-prova", "");
     CartellaTemporanea() { dir.createDirectory(); }
     ~CartellaTemporanea() { dir.deleteRecursively(); }
 };
@@ -193,16 +193,16 @@ std::vector<std::uint8_t> wavProva(const juce::File& f, double hz) {
 struct ScopedLingua {
     explicit ScopedLingua(const char* codice) : prima_(ris::lingua()) {
 #if JUCE_WINDOWS
-        _putenv_s("RISINTESI_LINGUA", codice);
+        _putenv_s("SPECTROLITH_LINGUA", codice);
 #else
-        setenv("RISINTESI_LINGUA", codice, 1);
+        setenv("SPECTROLITH_LINGUA", codice, 1);
 #endif
     }
     ~ScopedLingua() {
 #if JUCE_WINDOWS
-        _putenv_s("RISINTESI_LINGUA", "it");
+        _putenv_s("SPECTROLITH_LINGUA", "it");
 #else
-        setenv("RISINTESI_LINGUA", "it", 1);
+        setenv("SPECTROLITH_LINGUA", "it", 1);
 #endif
         ris::impostaLingua(prima_);
     }
@@ -210,7 +210,7 @@ struct ScopedLingua {
 };
 
 TEST_CASE("parametri esposti all'host nell'ordine e con gli id della tabella") {
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     const auto& tutti = p.getParameters();
     REQUIRE(tutti.size() == N_PARAMETRI);
     for (int i = 0; i < N_PARAMETRI; ++i) {
@@ -232,7 +232,7 @@ TEST_CASE("parametri esposti all'host nell'ordine e con gli id della tabella") {
 }
 
 TEST_CASE("bus: principale stereo obbligatorio, uscite separate stereo o spente") {
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     CHECK(p.getBusCount(false) == 5);
     CHECK(p.getBusCount(true) == 0);
     CHECK(p.getTotalNumOutputChannels() == 10);
@@ -256,7 +256,7 @@ TEST_CASE("analisi incorporata: lo stato salvato e richiamato suona identico") {
     s.parametri[P_PEDALE] = 1;
     const std::string json = sessioneInJson(s);
 
-    ProcessoreRisintesi a;
+    ProcessoreSpectrolith a;
     richiama(a, json);
     CHECK(a.rapporto().analisiDisponibile);
     CHECK(a.rapporto().mancanti.empty());
@@ -265,7 +265,7 @@ TEST_CASE("analisi incorporata: lo stato salvato e richiamato suona identico") {
     CHECK(rms(ua.sinistro(0), 0.2, 1.0) > 0.01);
 
     const std::string salvato = stato(a);
-    ProcessoreRisintesi b;
+    ProcessoreSpectrolith b;
     richiama(b, salvato);
     const Uscita ub = rendi(b, 2.0, note);
     for (int bus = 0; bus < 5; ++bus) CHECK(ua.bus[std::size_t(bus)] == ub.bus[std::size_t(bus)]);
@@ -284,12 +284,12 @@ TEST_CASE("MPE: due note sullo stesso tasto con bend diversi per canale") {
     s.parametri[P_NOTA_RIFERIMENTO] = 69;
     s.parametri[P_FONTE_INTONAZIONE] = INTONAZIONE_HOST;
     s.parametri[P_BEND_SEMITONI] = 48;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     richiama(p, sessioneInJson(s));
     const int piu7 = 8192 + int(std::lround(7.0 / 48.0 * 8192)); // +7 semitoni su 48
     const Uscita u = rendi(p, 2.0, {bend(0.0, 2, 8192), bend(0.0, 3, piu7), on(0.05, 2, 69), on(1.0, 3, 69), off(1.0, 2, 69)});
-    CHECK(frequenzaZero(u.sinistro(ProcessoreRisintesi::BUS_TONALE), 0.3, 0.9) == doctest::Approx(440.0).epsilon(5e-4));
-    CHECK(frequenzaZero(u.sinistro(ProcessoreRisintesi::BUS_TONALE), 1.4, 1.95) ==
+    CHECK(frequenzaZero(u.sinistro(ProcessoreSpectrolith::BUS_TONALE), 0.3, 0.9) == doctest::Approx(440.0).epsilon(5e-4));
+    CHECK(frequenzaZero(u.sinistro(ProcessoreSpectrolith::BUS_TONALE), 1.4, 1.95) ==
           doctest::Approx(440.0 * std::pow(2.0, 7.0 / 12.0)).epsilon(5e-4));
 }
 
@@ -300,12 +300,12 @@ TEST_CASE("uscite separate: pedale solo sul suo bus, principale come somma, bus 
     s.parametri[P_RIFERIMENTO_HZ] = 228;
     s.parametri[P_PEDALE] = 1;
     s.parametri[P_RUMORE_DB] = -96;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     richiama(p, sessioneInJson(s));
     const Uscita u = rendi(p, 1.0, {on(0.0, 1, 61)});
-    CHECK(frequenzaZero(u.sinistro(ProcessoreRisintesi::BUS_PEDALE), 0.2, 0.9) == doctest::Approx(228.0).epsilon(1e-4));
+    CHECK(frequenzaZero(u.sinistro(ProcessoreSpectrolith::BUS_PEDALE), 0.2, 0.9) == doctest::Approx(228.0).epsilon(1e-4));
     // 912 Hz letti dal tasto 61 (271/228): 1084 Hz sul bus tonale.
-    CHECK(frequenzaZero(u.sinistro(ProcessoreRisintesi::BUS_TONALE), 0.2, 0.9) ==
+    CHECK(frequenzaZero(u.sinistro(ProcessoreSpectrolith::BUS_TONALE), 0.2, 0.9) ==
           doctest::Approx(912.0 * 271.0 / 228.0).epsilon(2e-4));
     // Principale = tonale + rumore + pedale (+ originale): stesso tempo, nessun ritardo fra le uscite.
     const auto& pr = u.sinistro(0);
@@ -317,10 +317,10 @@ TEST_CASE("uscite separate: pedale solo sul suo bus, principale come somma, bus 
     CHECK(errore < 1e-5);
     // Con il bus pedale spento il resto continua a funzionare.
     auto layout = p.getBusesLayout();
-    layout.outputBuses.getReference(ProcessoreRisintesi::BUS_PEDALE) = juce::AudioChannelSet::disabled();
+    layout.outputBuses.getReference(ProcessoreSpectrolith::BUS_PEDALE) = juce::AudioChannelSet::disabled();
     REQUIRE(p.setBusesLayout(layout));
     const Uscita u2 = rendi(p, 0.5, {on(0.0, 1, 61)});
-    CHECK(u2.bus[ProcessoreRisintesi::BUS_PEDALE].empty());
+    CHECK(u2.bus[ProcessoreSpectrolith::BUS_PEDALE].empty());
     CHECK(rms(u2.sinistro(0), 0.2, 0.45) > 0.01);
 }
 
@@ -330,7 +330,7 @@ TEST_CASE("trasporto simulato: testina che segue l'host e il suo loop, impulsi s
     s.parametri[P_MODO_TESTINA] = TESTINA_TRASPORTO;
     s.parametri[P_VELOCITA] = 0.5f;
     s.parametri[P_RACCORDO_MS] = 1;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     richiama(p, sessioneInJson(s));
     // Host a 120 BPM partito da 4 s; al secondo 1 della prova il loop di Live salta a 2 s.
     double ultimaTesta = 0;
@@ -355,7 +355,7 @@ TEST_CASE("trasporto simulato: testina che segue l'host e il suo loop, impulsi s
     CHECK(dopoLoop == doctest::Approx(0.5 * (2.0 + 0.25)).epsilon(2e-3));
 
     // Impulsi in 1/16 a 100 BPM, nota fuori griglia: attacchi solo sulle sedicesime dell'host.
-    ProcessoreRisintesi q;
+    ProcessoreSpectrolith q;
     s.parametri[P_MODO_TESTINA] = TESTINA_LIBERA;
     s.parametri[P_PULSAZIONE] = PULSAZIONE_IMPULSI_GATE;
     s.parametri[P_SINCRONIZZA] = 1;
@@ -377,7 +377,7 @@ TEST_CASE("trasporto simulato: testina che segue l'host e il suo loop, impulsi s
         th.pos.setTimeInSeconds(t);
         th.pos.setPpqPosition(t * 100.0 / 60.0);
     });
-    const auto& x = u.sinistro(ProcessoreRisintesi::BUS_TONALE);
+    const auto& x = u.sinistro(ProcessoreSpectrolith::BUS_TONALE);
     std::vector<double> attacchi;
     long silenzio = 0;
     for (std::size_t i = 0; i < x.size(); ++i) {
@@ -413,14 +413,14 @@ TEST_CASE("senza trasporto, come nell'app Standalone: si suona e la sincronizzaz
         if (std::abs(battitiDivisione(k) - 0.25) < 1e-9) sedicesimo = k;
     REQUIRE(sedicesimo >= 0);
     s.parametri[P_DIVISIONE] = float(sedicesimo);
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     richiama(p, sessioneInJson(s));
     // La testina dell'app Standalone di JUCE dà solo il tempo in secondi: niente BPM, niente play.
     const Uscita u = rendi(p, 2.0, {on(0.3, 1, 61)}, [](long pos, TestinaFinta& th) {
         th.pos = {};
         th.pos.setTimeInSeconds(double(pos) / SR);
     });
-    const auto& x = u.sinistro(ProcessoreRisintesi::BUS_TONALE);
+    const auto& x = u.sinistro(ProcessoreSpectrolith::BUS_TONALE);
     // L'accordatura vale lo stesso: il tasto 61 suona 1000 × 271/228 Hz.
     CHECK(frequenzaZero(x, 0.3, 0.32) == doctest::Approx(1000.0 * 271.0 / 228.0).epsilon(2e-3));
     std::vector<double> attacchi;
@@ -459,7 +459,7 @@ TEST_CASE("Set salvato su Windows riaperto qui: dipendenze per percorso relativo
     s.parametri[P_ORIGINALE_DB] = 0;
     const std::string json = sessioneInJson(s, false);
 
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.impostaCartellaProgetto(juce::File(), false);
     richiama(p, json);
     CHECK_FALSE(p.rapporto().analisiDisponibile);
@@ -473,7 +473,7 @@ TEST_CASE("Set salvato su Windows riaperto qui: dipendenze per percorso relativo
     CHECK(r.sorgenteDa.find("05-GANIMEDE.WAV") != std::string::npos);
     // L'uscita «originale» suona la sorgente ritrovata.
     const Uscita u = rendi(p, 0.6, {on(0.0, 1, 60)});
-    CHECK(frequenzaZero(u.sinistro(ProcessoreRisintesi::BUS_ORIGINALE), 0.2, 0.55) == doctest::Approx(330.0).epsilon(1e-3));
+    CHECK(frequenzaZero(u.sinistro(ProcessoreSpectrolith::BUS_ORIGINALE), 0.2, 0.55) == doctest::Approx(330.0).epsilon(1e-3));
 
     // Risalvato qui, l'analisi diventa incorporata e il percorso resta relativo al progetto.
     const Sessione dopo = sessioneDaJson(stato(p));
@@ -483,7 +483,7 @@ TEST_CASE("Set salvato su Windows riaperto qui: dipendenze per percorso relativo
 
 TEST_CASE("caricamento per trascinamento: analisi, sorgente dai metadati, accordatura, varianti") {
     CartellaTemporanea tmp;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.impostaCartellaProgetto(tmp.dir, false);
     scriviFile(tmp.dir.getChildFile("a.sdif"), sdifCostante({{500.0f, 0.2f}}, 1.0));
     CHECK(p.caricaFile(tmp.dir.getChildFile("a.sdif")).rfind("analisi caricata", 0) == 0);
@@ -501,7 +501,7 @@ TEST_CASE("caricamento per trascinamento: analisi, sorgente dai metadati, accord
     CHECK_FALSE(p.richiamaVariante(2));
     const juce::File esportata = tmp.dir.getChildFile("sessione.json");
     CHECK(p.esportaSessione(esportata).rfind("sessione esportata", 0) == 0);
-    ProcessoreRisintesi q;
+    ProcessoreSpectrolith q;
     CHECK(q.caricaSessione(esportata).rfind("sessione caricata", 0) == 0);
     CHECK(q.haVariante(1));
     CHECK(q.rapporto().analisiDisponibile);
@@ -537,7 +537,7 @@ juce::File wavDueToni(const juce::File& cartella, double secondi = 3.0) {
     return f;
 }
 
-std::vector<float> frequenzeMediane(const ProcessoreRisintesi& p) {
+std::vector<float> frequenzeMediane(const ProcessoreSpectrolith& p) {
     std::vector<float> f;
     if (auto m = p.motore().modello())
         for (const auto& pz : m->analisi.parziali)
@@ -551,7 +551,7 @@ std::vector<float> frequenzeMediane(const ProcessoreRisintesi& p) {
 TEST_CASE("analisi dal plugin: il WAV si analizza in background e l'SDIF finisce nello stato") {
     CartellaTemporanea tmp;
     const juce::File wav = wavDueToni(tmp.dir);
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     CHECK(p.impostaOpzioneAnalisi("banda-max", "3000").empty());
     CHECK_FALSE(p.impostaOpzioneAnalisi("finestra-ms", "ottantacinque").empty());
     CHECK(p.opzioniAnalisi().finestraMs == 85.0);
@@ -575,7 +575,7 @@ TEST_CASE("analisi dal plugin: il WAV si analizza in background e l'SDIF finisce
     CHECK_FALSE(s.analisiDati.empty());
     CHECK(s.sorgente.nome == "due toni.wav");
     CHECK(s.opzioniAnalisi.at("banda-max") == "3000.0");
-    ProcessoreRisintesi q;
+    ProcessoreSpectrolith q;
     richiama(q, salvato);
     CHECK(q.opzioniAnalisi().bandaMax == 3000.0);
     CHECK(q.rapporto().analisiDisponibile);
@@ -592,7 +592,7 @@ TEST_CASE("analisi dal plugin: il WAV si analizza in background e l'SDIF finisce
 TEST_CASE("rianalisi durante il play: si sente la precedente finché la nuova non è pronta, poi si passa senza scatti") {
     CartellaTemporanea tmp;
     const juce::File wav = wavDueToni(tmp.dir);
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.analizza(wav);
     REQUIRE(p.attendiAnalisi(30000));
     REQUIRE(frequenzeMediane(p).size() == 2);
@@ -650,7 +650,7 @@ TEST_CASE("rianalisi durante il play: si sente la precedente finché la nuova no
 
 TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
     CartellaTemporanea tmp;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.analizza(wavDueToni(tmp.dir));
     REQUIRE(p.attendiAnalisi(30000));
     const auto prima = p.motore().modello();
@@ -694,7 +694,7 @@ TEST_CASE("analisi annullata: si ferma subito e resta l'analisi di prima") {
 
 TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anche durante un'analisi") {
     CartellaTemporanea tmp;
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.segnaTutorialVisto(); // la guida ha un test suo
     p.analizza(wavDueToni(tmp.dir));
     REQUIRE(p.attendiAnalisi(30000));
@@ -704,8 +704,8 @@ TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anch
     e->setSize(1100, 820);
     const juce::Image immagine = e->createComponentSnapshot(e->getLocalBounds());
     CHECK(immagine.getWidth() == 1100);
-    // Con RISINTESI_SCHERMATA=cartella salva le schermate, per controllarle a occhio.
-    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+    // Con SPECTROLITH_SCHERMATA=cartella salva le schermate, per controllarle a occhio.
+    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("SPECTROLITH_SCHERMATA", {});
     auto salva = [&](const juce::Image& im, const char* nome) {
         if (cartella.isEmpty()) return;
         juce::FileOutputStream out(juce::File(cartella).getChildFile(nome));
@@ -722,10 +722,10 @@ TEST_CASE("interfaccia: l'editor si apre con le schede Parametri e Analisi, anch
 }
 
 TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo dal pulsante «?»") {
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     p.segnaTutorialVisto(false);
     p.impostaPassoTutorial(0);
-    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+    const juce::String cartella = juce::SystemStats::getEnvironmentVariable("SPECTROLITH_SCHERMATA", {});
     auto salva = [&](juce::Component& c, const juce::String& nome) {
         if (cartella.isEmpty()) return;
         juce::FileOutputStream out(juce::File(cartella).getChildFile(nome));
@@ -735,7 +735,7 @@ TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo d
     };
     {
         std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
-        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        auto* ed = dynamic_cast<EditorSpectrolith*>(e.get());
         REQUIRE(ed != nullptr);
         REQUIRE(ed->tutorial() != nullptr);
         Tutorial& t = *ed->tutorial();
@@ -766,7 +766,7 @@ TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo d
     CHECK(!p.tutorialVisto());
     {
         std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
-        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        auto* ed = dynamic_cast<EditorSpectrolith*>(e.get());
         REQUIRE(ed->tutorial() != nullptr);
         CHECK(ed->tutorial()->passo() == 3);
         ed->tutorial()->chiudi_.onClick();
@@ -776,7 +776,7 @@ TEST_CASE("guida: si apre da sola la prima volta, riprende dal passo, poi solo d
     {
         // Già vista: non si apre da sola, ma il pulsante «?» la riapre dall'inizio.
         std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
-        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        auto* ed = dynamic_cast<EditorSpectrolith*>(e.get());
         CHECK(ed->tutorial() == nullptr);
         auto* guida = dynamic_cast<juce::Button*>(e->findChildWithID("guida"));
         REQUIRE(guida != nullptr);
@@ -801,7 +801,7 @@ TEST_CASE("lingua: inglese per default, italiano se il sistema è in italiano, n
     CartellaTemporanea tmp;
     ScopedLingua inglese("en");
     ris::azzeraTestiSenzaTraduzione();
-    ProcessoreRisintesi p;
+    ProcessoreSpectrolith p;
     CHECK(ris::lingua() == ris::Lingua::Inglese);
     CHECK(p.parametro(ris::P_VELOCITA)->getName(100) == "Playback speed");
     CHECK(p.parametro(ris::P_G1_LIVELLO_DB)->getName(100) == "Level (low)");
@@ -817,13 +817,13 @@ TEST_CASE("lingua: inglese per default, italiano se il sistema è in italiano, n
     CHECK(!p.impostaOpzioneAnalisi("finestra-ms", "1").empty());
     {
         std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());
-        auto* ed = dynamic_cast<EditorRisintesi*>(e.get());
+        auto* ed = dynamic_cast<EditorSpectrolith*>(e.get());
         REQUIRE(ed->tutorial() != nullptr);
         Tutorial& t = *ed->tutorial();
         CHECK(t.avanti_.getButtonText() == "Next");
         for (int i = 1; i < t.numeroPassi(); ++i) t.avanti_.onClick();
         CHECK(t.avanti_.getButtonText() == "Finish");
-        const juce::String cartella = juce::SystemStats::getEnvironmentVariable("RISINTESI_SCHERMATA", {});
+        const juce::String cartella = juce::SystemStats::getEnvironmentVariable("SPECTROLITH_SCHERMATA", {});
         if (cartella.isNotEmpty()) {
             t.vaiA(0);
             juce::FileOutputStream out(juce::File(cartella).getChildFile("guida-en-0.png"));
@@ -840,15 +840,15 @@ TEST_CASE("lingua: inglese per default, italiano se il sistema è in italiano, n
 int main(int argc, char** argv) {
     // Le impostazioni della macchina (cartella progetto, guida vista) restano fuori dai test.
 #if JUCE_WINDOWS
-    _putenv_s("RISINTESI_SENZA_IMPOSTAZIONI", "1");
+    _putenv_s("SPECTROLITH_SENZA_IMPOSTAZIONI", "1");
 #else
-    setenv("RISINTESI_SENZA_IMPOSTAZIONI", "1", 1);
+    setenv("SPECTROLITH_SENZA_IMPOSTAZIONI", "1", 1);
 #endif
     // I test leggono i messaggi in italiano; l'inglese ha un test suo.
 #if JUCE_WINDOWS
-    _putenv_s("RISINTESI_LINGUA", "it");
+    _putenv_s("SPECTROLITH_LINGUA", "it");
 #else
-    setenv("RISINTESI_LINGUA", "it", 1);
+    setenv("SPECTROLITH_LINGUA", "it", 1);
 #endif
     juce::ScopedJuceInitialiser_GUI juce;
     doctest::Context c(argc, argv);

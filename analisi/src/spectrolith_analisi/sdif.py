@@ -1,7 +1,7 @@
 """Lettura e scrittura del file di analisi in formato SDIF.
 
-Il formato è descritto in ``risintesi/FORMATO.md``. Questo modulo scrive e
-rilegge soltanto le strutture usate da Risintesi: intestazione, frame
+Il formato è descritto in ``FORMATO.md``. Questo modulo scrive e
+rilegge soltanto le strutture usate da Spectrolith: intestazione, frame
 ``1NVT`` (tabella nome-valore), ``1TYP`` (dichiarazione dei tipi) e frame
 ``1TRC``, ``XRES``, ``XEVT``, ``XPAU``. Tutti i numeri sono big-endian, come
 nella libreria di riferimento libsdif.

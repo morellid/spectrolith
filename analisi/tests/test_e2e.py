@@ -1,6 +1,7 @@
 """Test end-to-end: segnale sintetico -> analisi -> motore (CLI di render) -> misura.
 
-I valori attesi vengono da notes/requisiti-risintesi.md. Le misure usano
+I valori attesi vengono dai requisiti dello strumento (notes/requisiti-risintesi.md nel progetto
+Controtempo - Pianeti, da cui Spectrolith è nato). Le misure usano
 tests/misure.py, indipendente da analizzatore e motore.
 """
 
@@ -18,15 +19,15 @@ import numpy.typing as npt
 import pytest
 import soundfile as sf
 
-from risintesi_analisi import sdif
-from risintesi_analisi.analisi import Opzioni, analizza_file
+from spectrolith_analisi import sdif
+from spectrolith_analisi.analisi import Opzioni, analizza_file
 
 from .cpp import analizza_cpp, cli, render_bin
 from .misure import attacchi, durata_coda, frequenza_picco, livello_db
 from .segnali import SR, frequenza_glissando, glissando, impulsi, toni
 
 RADICE = Path(__file__).resolve().parents[2]
-REPO = RADICE.parent
+ACCORDATURE = RADICE / "test" / "accordature"
 F64 = npt.NDArray[np.float64]
 
 
@@ -136,7 +137,7 @@ def test_pedale_indipendente_e_seconda_voce(tmp_path: Path) -> None:
     # Sorgente: prima banda a 912 Hz, nessuna energia a 228 Hz.
     x = toni([912.0], 4.0, ampiezza=0.3) + toni([1368.0], 4.0, ampiezza=0.05)
     analisi = _analizza(tmp_path, x, Opzioni(banda_min=500, banda_max=3000), "ganimede")
-    ascl = REPO / "tunings" / "05-ganimede-juno.ascl"
+    ascl = ACCORDATURE / "05-ganimede-juno.ascl"
     s = _sessione(
         tmp_path, analisi, "--accordatura", str(ascl),
         riferimento_hz=228, nota_riferimento=60, pedale=1, pedale_db=-12, ciclo=1, ciclo_inizio=0.2, ciclo_fine=0.8,
@@ -264,7 +265,7 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     _scrivi_analisi(sorgente, Opzioni(canale="LR", banda_min=300, banda_max=6000), analisi)
     accordatura = progetto / "tunings" / "05-ganimede-juno.ascl"
     accordatura.parent.mkdir()
-    shutil.copy(REPO / "tunings" / "05-ganimede-juno.ascl", accordatura)
+    shutil.copy(ACCORDATURE / "05-ganimede-juno.ascl", accordatura)
 
     s = progetto / "sessione.json"
     _cli(
@@ -323,7 +324,7 @@ def test_sessione_completa_salva_e_richiama(tmp_path: Path) -> None:
     for lingua, atteso in (("it", "manca: sorgente 05-ganimede.wav"), ("en", "missing: source 05-ganimede.wav")):
         r = subprocess.run(
             [str(render_bin()), "verifica", "--sessione", str(altrove / "sessione.json"), "--radice", str(altrove)],
-            capture_output=True, text=True, encoding="utf-8", env={**os.environ, "RISINTESI_LINGUA": lingua},
+            capture_output=True, text=True, encoding="utf-8", env={**os.environ, "SPECTROLITH_LINGUA": lingua},
         )
         assert r.returncode == 3 and atteso in r.stdout, r.stdout
 

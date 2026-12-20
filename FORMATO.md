@@ -1,8 +1,8 @@
 # Formati dei dati
 
-Risintesi usa tre file:
+Spectrolith usa tre file:
 
-1. l'**analisi** (`.sdif`), scritta dall'analizzatore (Python, oppure C++ nel plugin e in `risintesi-render analizza`) e letta dal motore;
+1. l'**analisi** (`.sdif`), scritta dall'analizzatore (Python, oppure C++ nel plugin e in `spectrolith-render analizza`) e letta dal motore;
 2. la **sessione** (`.json`), cioè lo stato completo dello strumento. È anche lo stato che il plugin salva nel Set di Live;
 3. la **partitura** (`.json`), che dice alla CLI di render quali note e automazioni suonare.
 
@@ -14,7 +14,7 @@ Risintesi usa tre file:
 - tiene in un solo file i parziali, il residuo e i metadati;
 - è binario e compatto. Un minuto di analisi pesa qualche MB, e il plugin può incorporarlo nel Set.
 
-Il test `analisi/tests/test_interop_libsdif.py` rilegge con libsdif i file scritti da Risintesi.
+Il test `analisi/tests/test_interop_libsdif.py` rilegge con libsdif i file scritti da Spectrolith.
 
 ### Struttura
 
@@ -49,8 +49,8 @@ Seguono i frame, in ordine di tempo. Ogni frame ha:
 
 | Chiave | Significato |
 | --- | --- |
-| `formato`, `versione_formato` | `risintesi-analisi`, `1` |
-| `analizzatore`, `data` | Chi ha scritto il file (`risintesi-analisi 0.1.0` per il Python, `risintesi-motore 0.1.0` per il C++) e data UTC |
+| `formato`, `versione_formato` | `spectrolith-analisi`, `1` |
+| `analizzatore`, `data` | Chi ha scritto il file (`spectrolith-analisi 0.1.0` per il Python, `spectrolith-motore 0.1.0` per il C++) e data UTC |
 | `sorgente_percorso`, `sorgente_nome`, `sorgente_sha256` | Il file analizzato. Servono a ritrovarlo su un'altra macchina. |
 | `sorgente_hz`, `sorgente_canali` | Frequenza di campionamento e canali della sorgente |
 | `canale` | `mono`, `L`, `R`, `somma` o `LR` |
@@ -71,15 +71,15 @@ Il motore legge anche file SDIF scritti da altri programmi:
 
 ## 2. Sessione: JSON
 
-La sessione è un documento JSON in UTF-8. La scrivono il plugin (`getStateInformation`, cioè il Set di Live, e il pulsante *Esporta sessione*) e la CLI (`risintesi-render sessione`). La leggono gli stessi due.
+La sessione è un documento JSON in UTF-8. La scrivono il plugin (`getStateInformation`, cioè il Set di Live, e il pulsante *Esporta sessione*) e la CLI (`spectrolith-render sessione`). La leggono gli stessi due. Si legge anche `"formato": "risintesi-sessione"`, il nome del formato prima che lo strumento si chiamasse Spectrolith.
 
 ```json
 {
- "formato": "risintesi-sessione",
+ "formato": "spectrolith-sessione",
  "versione": 1,
- "cartella_progetto": "/Users/davide/pianeti",
+ "cartella_progetto": "/Users/davide/progetto",
  "analisi": {
-  "percorso": "/Users/davide/pianeti/analysis/05-ganimede.sdif",
+  "percorso": "/Users/davide/progetto/analysis/05-ganimede.sdif",
   "relativo": "analysis/05-ganimede.sdif",
   "nome": "05-ganimede.sdif",
   "sha256": "9f2c…",

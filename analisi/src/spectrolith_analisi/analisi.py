@@ -279,9 +279,9 @@ def analizza_segnale(x: F64, sr: float, op: Opzioni, meta_sorgente: dict[str, st
     picco_rms = float(np.sqrt(np.mean(mix * mix))) if len(mix) else 0.0
 
     meta: dict[str, str] = {
-        "formato": "risintesi-analisi",
+        "formato": "spectrolith-analisi",
         "versione_formato": "1",
-        "analizzatore": f"risintesi-analisi {__version__}",
+        "analizzatore": f"spectrolith-analisi {__version__}",
         "data": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "canale": nome_canale,
         "inizio_s": repr(i0 / sr),

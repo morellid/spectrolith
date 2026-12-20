@@ -1,4 +1,4 @@
-#include "risintesi/parametri.h"
+#include "spectrolith/parametri.h"
 
 #include <algorithm>
 #include <cmath>

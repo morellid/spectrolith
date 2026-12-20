@@ -1,0 +1,201 @@
+# Spectrolith: test di analizzatore, motore e plugin; pluginval e auval;
+# pacchetti per Linux, macOS e Windows; release su ogni tag v*.
+#
+# Il repository è pubblico, quindi i minuti di GitHub Actions sono gratuiti:
+# i tre sistemi girano a ogni push su main, su ogni pull request e a mano.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PLUGINVAL_VERSIONE: v1.0.4
+  # Analisi su sorgenti sintetiche: nessun file audio del repository serve ai test.
+  UV_PYTHON: "3.12"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dipendenze di sistema per JUCE
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libasound2-dev libfreetype-dev \
+            libfontconfig1-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev xvfb
+      - uses: astral-sh/setup-uv@v6
+      - name: Configura
+        run: cmake -S . -B build -G Ninja -DSPECTROLITH_PLUGIN=ON -DSPECTROLITH_TEST=ON
+      - name: Compila
+        run: cmake --build build -j4
+      - name: Test C++ (motore e host di prova del plugin)
+        run: ctest --test-dir build --output-on-failure
+      - name: Tempo d'analisi (10 s stereo 48 kHz)
+        run: ./build/test/spectrolith_test --test-case="prestazioni*"
+      - name: Test Python e controllo dei tipi
+        working-directory: analisi
+        run: |
+          uv sync --locked --group interop
+          uv run mypy src tests
+          uv run pytest -v tests/
+      - name: pluginval (VST3, livello 10)
+        run: |
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSIONE}/pluginval_Linux.zip"
+          unzip -q pluginval.zip
+          test -x build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith
+          xvfb-run -a ./pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-log \
+            build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3
+      - name: Impacchetta il plugin
+        run: |
+          mkdir -p pacchetto
+          cp -R build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3 pacchetto/
+          cp build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith pacchetto/
+          cp build/render/spectrolith-render pacchetto/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectrolith-linux
+          path: pacchetto
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluginval-linux
+          path: pluginval-log
+          if-no-files-found: ignore
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Configura (binario universale arm64 + x86_64)
+        run: cmake -S . -B build -DSPECTROLITH_PLUGIN=ON -DSPECTROLITH_TEST=ON -DSPECTROLITH_COPIA_PLUGIN=ON
+      - name: Compila
+        run: cmake --build build -j4
+      - name: Test C++
+        run: ctest --test-dir build --output-on-failure
+      - name: Tempo d'analisi (10 s stereo 48 kHz)
+        run: ./build/test/spectrolith_test --test-case="prestazioni*"
+      - name: Test Python
+        working-directory: analisi
+        run: |
+          uv sync --locked
+          uv run pytest -v tests/
+      - name: auval (AU)
+        run: |
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumu Spct Ctmp
+      - name: pluginval (VST3 e AU, livello 10)
+        run: |
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSIONE}/pluginval_macOS.zip"
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-log \
+            build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-log \
+            ~/Library/Audio/Plug-Ins/Components/Spectrolith.component
+      - name: Impacchetta il plugin (non firmato)
+        run: |
+          mkdir -p pacchetto
+          cp -R build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3 pacchetto/
+          cp -R build/plugin/Spectrolith_artefacts/Release/AU/Spectrolith.component pacchetto/
+          cp -R build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith.app pacchetto/
+          cp build/render/spectrolith-render pacchetto/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectrolith-macos
+          path: pacchetto
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluginval-macos
+          path: pluginval-log
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Configura (MSVC, x64)
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DSPECTROLITH_PLUGIN=ON -DSPECTROLITH_TEST=ON
+      - name: Compila
+        run: cmake --build build --config Release --parallel
+      - name: Test C++
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Tempo d'analisi (10 s stereo 48 kHz)
+        run: .\build\test\Release\spectrolith_test.exe --test-case="prestazioni*"
+      - name: Test Python (analizzatore su Windows)
+        working-directory: analisi
+        run: |
+          uv sync --locked
+          uv run pytest -v tests/
+      - name: pluginval (VST3, livello 10)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSIONE/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath .
+          # pluginval.exe è un'applicazione GUI: PowerShell non ne aspetta la fine
+          # se non con Start-Process -Wait. Senza, il passo risultava verde a metà validazione.
+          $argomenti = @('--strictness-level', '10', '--validate-in-process', '--output-dir', 'pluginval-log',
+                         'build\plugin\Spectrolith_artefacts\Release\VST3\Spectrolith.vst3')
+          $p = Start-Process -FilePath (Resolve-Path .\pluginval.exe) -ArgumentList $argomenti -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput pluginval-out.txt -RedirectStandardError pluginval-err.txt
+          Get-Content pluginval-out.txt, pluginval-err.txt
+          if ($null -ne $p.ExitCode -and $p.ExitCode -ne 0) { Write-Error "pluginval: codice di uscita $($p.ExitCode)"; exit 1 }
+          if (-not (Select-String -Path pluginval-out.txt -Pattern '^SUCCESS' -Quiet)) { Write-Error 'pluginval non ha completato la validazione'; exit 1 }
+      - name: Impacchetta il plugin (non firmato)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pacchetto | Out-Null
+          Copy-Item -Recurse build\plugin\Spectrolith_artefacts\Release\VST3\Spectrolith.vst3 pacchetto\
+          Copy-Item build\plugin\Spectrolith_artefacts\Release\Standalone\Spectrolith.exe pacchetto\
+          Copy-Item build\render\Release\spectrolith-render.exe pacchetto\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectrolith-windows
+          path: pacchetto
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluginval-windows
+          path: pluginval-log
+          if-no-files-found: ignore
+
+  # Su un tag v* (per esempio v0.2.0): pubblica una release con i pacchetti dei tre sistemi.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: spectrolith-*
+      - name: Archivi zip
+        run: |
+          for d in spectrolith-linux spectrolith-macos spectrolith-windows; do
+            (cd "$d" && zip -qry "../$d-${GITHUB_REF_NAME}.zip" .)
+          done
+      - name: Crea la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes \
+            --title "Spectrolith $GITHUB_REF_NAME" spectrolith-*-"$GITHUB_REF_NAME".zip

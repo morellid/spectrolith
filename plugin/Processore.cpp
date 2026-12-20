@@ -1,11 +1,11 @@
 #include "Processore.h"
 
-#include "risintesi/lingua.h"
+#include "spectrolith/lingua.h"
 
 #include "Editor.h"
 
-#include "risintesi/analisi.h"
-#include "risintesi/percorsi.h"
+#include "spectrolith/analisi.h"
+#include "spectrolith/percorsi.h"
 
 #include <chrono>
 #include <map>
@@ -102,23 +102,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout creaLayout() {
 
 std::unique_ptr<juce::PropertiesFile> impostazioni() {
     juce::PropertiesFile::Options o;
-    o.applicationName = "Risintesi";
+    o.applicationName = "Spectrolith";
     o.folderName = "Controtempo";
     o.filenameSuffix = ".settings";
     o.osxLibrarySubFolder = "Application Support";
     return std::make_unique<juce::PropertiesFile>(o);
 }
 
-// Lingua dell'interfaccia: RISINTESI_LINGUA se c'è, altrimenti quella del sistema.
+// Lingua dell'interfaccia: SPECTROLITH_LINGUA se c'è, altrimenti quella del sistema.
 // Inglese per ogni lingua che non sia l'italiano.
 void impostaLinguaDelSistema() {
-    const juce::String scelta = juce::SystemStats::getEnvironmentVariable("RISINTESI_LINGUA", {});
+    const juce::String scelta = juce::SystemStats::getEnvironmentVariable("SPECTROLITH_LINGUA", {});
     const juce::String codice = scelta.isNotEmpty() ? scelta : juce::SystemStats::getUserLanguage();
     impostaLingua(linguaDaCodice(codice.toStdString()));
 }
 
 bool senzaImpostazioni() {
-    return juce::SystemStats::getEnvironmentVariable("RISINTESI_SENZA_IMPOSTAZIONI", {}).isNotEmpty();
+    return juce::SystemStats::getEnvironmentVariable("SPECTROLITH_SENZA_IMPOSTAZIONI", {}).isNotEmpty();
 }
 
 // Senza file di impostazioni la guida vista vale per il processo.
@@ -148,10 +148,10 @@ OpzioniAnalisi opzioniDaMappa(const std::map<std::string, std::string>& m) {
 
 // Analisi di un WAV su un thread a bassa priorità. Controlla l'annullamento
 // a ogni avanzamento (ogni 8 frame), quindi si ferma in pochi millisecondi.
-class ProcessoreRisintesi::LavoroAnalisi : public juce::Thread {
+class ProcessoreSpectrolith::LavoroAnalisi : public juce::Thread {
 public:
-    LavoroAnalisi(ProcessoreRisintesi& p, juce::File wav, OpzioniAnalisi op, int generazione)
-        : juce::Thread("Risintesi: analisi"), p_(p), wav_(std::move(wav)), op_(std::move(op)), generazione_(generazione) {}
+    LavoroAnalisi(ProcessoreSpectrolith& p, juce::File wav, OpzioniAnalisi op, int generazione)
+        : juce::Thread("Spectrolith: analisi"), p_(p), wav_(std::move(wav)), op_(std::move(op)), generazione_(generazione) {}
     ~LavoroAnalisi() override { stopThread(10000); }
 
     void run() override {
@@ -183,13 +183,13 @@ public:
     }
 
 private:
-    ProcessoreRisintesi& p_;
+    ProcessoreSpectrolith& p_;
     juce::File wav_;
     OpzioniAnalisi op_;
     int generazione_;
 };
 
-juce::AudioProcessor::BusesProperties ProcessoreRisintesi::proprietaBus() {
+juce::AudioProcessor::BusesProperties ProcessoreSpectrolith::proprietaBus() {
     const auto stereo = juce::AudioChannelSet::stereo();
     return juce::AudioProcessor::BusesProperties()
         .withOutput(juce::String::fromUTF8(tr("Principale").c_str()), stereo, true)
@@ -199,7 +199,7 @@ juce::AudioProcessor::BusesProperties ProcessoreRisintesi::proprietaBus() {
         .withOutput(juce::String::fromUTF8(tr("Originale").c_str()), stereo, true);
 }
 
-ProcessoreRisintesi::ProcessoreRisintesi()
+ProcessoreSpectrolith::ProcessoreSpectrolith()
     : juce::AudioProcessor((impostaLinguaDelSistema(), proprietaBus())), parametri_(*this, nullptr, "risintesi", creaLayout()) {
     for (int i = 0; i < N_PARAMETRI; ++i) {
         const auto& id = specifiche()[static_cast<std::size_t>(i)].id;
@@ -214,13 +214,13 @@ ProcessoreRisintesi::ProcessoreRisintesi()
     }
 }
 
-ProcessoreRisintesi::~ProcessoreRisintesi() { annullaAnalisi(); }
+ProcessoreSpectrolith::~ProcessoreSpectrolith() { annullaAnalisi(); }
 
-void ProcessoreRisintesi::prepareToPlay(double sampleRate, int samplesPerBlock) {
+void ProcessoreSpectrolith::prepareToPlay(double sampleRate, int samplesPerBlock) {
     motore_.prepara(sampleRate, samplesPerBlock);
 }
 
-bool ProcessoreRisintesi::isBusesLayoutSupported(const BusesLayout& layout) const {
+bool ProcessoreSpectrolith::isBusesLayoutSupported(const BusesLayout& layout) const {
     if (!layout.inputBuses.isEmpty()) return false;
     if (layout.outputBuses.size() != N_BUS) return false;
     if (layout.outputBuses[0] != juce::AudioChannelSet::stereo()) return false;
@@ -231,7 +231,7 @@ bool ProcessoreRisintesi::isBusesLayoutSupported(const BusesLayout& layout) cons
     return true;
 }
 
-void ProcessoreRisintesi::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+void ProcessoreSpectrolith::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals senzaDenormali;
     const int n = buffer.getNumSamples();
     buffer.clear();
@@ -282,46 +282,46 @@ void ProcessoreRisintesi::processBlock(juce::AudioBuffer<float>& buffer, juce::M
     motore_.elabora(u, n, eventi_.data(), static_cast<int>(eventi_.size()), t);
 }
 
-juce::AudioProcessorEditor* ProcessoreRisintesi::createEditor() { return new EditorRisintesi(*this); }
+juce::AudioProcessorEditor* ProcessoreSpectrolith::createEditor() { return new EditorSpectrolith(*this); }
 
 // --- Stato ---
 
-ValoriParametri ProcessoreRisintesi::valoriAttuali() const {
+ValoriParametri ProcessoreSpectrolith::valoriAttuali() const {
     ValoriParametri v{};
     for (std::size_t i = 0; i < grezzi_.size(); ++i) v[i] = grezzi_[i]->load();
     return v;
 }
 
-void ProcessoreRisintesi::applicaValori(const ValoriParametri& valori) {
+void ProcessoreSpectrolith::applicaValori(const ValoriParametri& valori) {
     for (int i = 0; i < N_PARAMETRI; ++i) {
         auto* p = ranged_[static_cast<std::size_t>(i)];
         p->setValueNotifyingHost(p->convertTo0to1(limita(i, valori[static_cast<std::size_t>(i)])));
     }
 }
 
-Sessione ProcessoreRisintesi::sessioneCorrente() const {
+Sessione ProcessoreSpectrolith::sessioneCorrente() const {
     const juce::ScopedLock g(blocco_);
     Sessione s = sessione_;
     s.parametri = valoriAttuali();
     return s;
 }
 
-RapportoDipendenze ProcessoreRisintesi::rapporto() const {
+RapportoDipendenze ProcessoreSpectrolith::rapporto() const {
     const juce::ScopedLock g(blocco_);
     return rapporto_;
 }
 
-std::string ProcessoreRisintesi::ultimoMessaggio() const {
+std::string ProcessoreSpectrolith::ultimoMessaggio() const {
     const juce::ScopedLock g(blocco_);
     return messaggio_;
 }
 
-ProcessoreRisintesi::TipoMessaggio ProcessoreRisintesi::tipoUltimoMessaggio() const {
+ProcessoreSpectrolith::TipoMessaggio ProcessoreSpectrolith::tipoUltimoMessaggio() const {
     const juce::ScopedLock g(blocco_);
     return tipoMessaggio_;
 }
 
-void ProcessoreRisintesi::imposta(std::string messaggio, TipoMessaggio tipo) {
+void ProcessoreSpectrolith::imposta(std::string messaggio, TipoMessaggio tipo) {
     {
         const juce::ScopedLock g(blocco_);
         messaggio_ = std::move(messaggio);
@@ -330,12 +330,12 @@ void ProcessoreRisintesi::imposta(std::string messaggio, TipoMessaggio tipo) {
     ++versione_;
 }
 
-void ProcessoreRisintesi::getStateInformation(juce::MemoryBlock& dest) {
+void ProcessoreSpectrolith::getStateInformation(juce::MemoryBlock& dest) {
     const std::string json = sessioneInJson(sessioneCorrente(), true);
     dest.append(json.data(), json.size());
 }
 
-void ProcessoreRisintesi::setStateInformation(const void* data, int sizeInBytes) {
+void ProcessoreSpectrolith::setStateInformation(const void* data, int sizeInBytes) {
     if (data == nullptr || sizeInBytes <= 0) return;
     Sessione s;
     try {
@@ -354,14 +354,14 @@ void ProcessoreRisintesi::setStateInformation(const void* data, int sizeInBytes)
     imposta(tr("stato richiamato"));
 }
 
-std::vector<std::string> ProcessoreRisintesi::radici() const {
+std::vector<std::string> ProcessoreSpectrolith::radici() const {
     std::vector<std::string> r;
     if (cartellaProgetto_.isDirectory()) r.push_back(utf8(cartellaProgetto_));
     return r;
 }
 
 // Con blocco_ già preso.
-void ProcessoreRisintesi::ricaricaModello() {
+void ProcessoreSpectrolith::ricaricaModello() {
     RapportoDipendenze r;
     std::shared_ptr<Modello> m;
     // Un'analisi trovata su disco viene incorporata: al prossimo salvataggio il Set la contiene.
@@ -393,7 +393,7 @@ void ProcessoreRisintesi::ricaricaModello() {
 
 // --- Caricamenti ---
 
-std::string ProcessoreRisintesi::caricaFile(const juce::File& file) {
+std::string ProcessoreSpectrolith::caricaFile(const juce::File& file) {
     const juce::String est = file.getFileExtension().toLowerCase();
     if (est == ".sdif") return caricaAnalisi(file);
     if (est == ".wav" || est == ".wave") return caricaSorgente(file);
@@ -405,7 +405,7 @@ std::string ProcessoreRisintesi::caricaFile(const juce::File& file) {
     return m;
 }
 
-std::string ProcessoreRisintesi::caricaAnalisi(const juce::File& file) {
+std::string ProcessoreSpectrolith::caricaAnalisi(const juce::File& file) {
     const std::string percorso = utf8(file);
     std::string m;
     TipoMessaggio tipo = TipoMessaggio::ErroreAnalisi;
@@ -442,7 +442,7 @@ std::string ProcessoreRisintesi::caricaAnalisi(const juce::File& file) {
     return m;
 }
 
-std::string ProcessoreRisintesi::caricaSorgente(const juce::File& file) {
+std::string ProcessoreSpectrolith::caricaSorgente(const juce::File& file) {
     const std::string percorso = utf8(file);
     std::string m;
     try {
@@ -465,7 +465,7 @@ std::string ProcessoreRisintesi::caricaSorgente(const juce::File& file) {
     return m;
 }
 
-std::string ProcessoreRisintesi::caricaAccordatura(const juce::File& file) {
+std::string ProcessoreSpectrolith::caricaAccordatura(const juce::File& file) {
     const std::string percorso = utf8(file);
     std::string m;
     try {
@@ -482,7 +482,7 @@ std::string ProcessoreRisintesi::caricaAccordatura(const juce::File& file) {
     return m;
 }
 
-void ProcessoreRisintesi::togliAccordatura() {
+void ProcessoreSpectrolith::togliAccordatura() {
     {
         const juce::ScopedLock g(blocco_);
         sessione_.accordatura = Accordatura();
@@ -492,7 +492,7 @@ void ProcessoreRisintesi::togliAccordatura() {
     imposta(trf("accordatura: {}", {"12-TET"}));
 }
 
-std::string ProcessoreRisintesi::caricaSessione(const juce::File& file) {
+std::string ProcessoreSpectrolith::caricaSessione(const juce::File& file) {
     juce::MemoryBlock dati;
     if (!file.loadFileAsData(dati)) {
         imposta(trf("sessione non leggibile: {}", {utf8(file)}));
@@ -504,7 +504,7 @@ std::string ProcessoreRisintesi::caricaSessione(const juce::File& file) {
     return m;
 }
 
-std::string ProcessoreRisintesi::esportaSessione(const juce::File& file) {
+std::string ProcessoreSpectrolith::esportaSessione(const juce::File& file) {
     const std::string json = sessioneInJson(sessioneCorrente(), true);
     const std::string m = file.replaceWithData(json.data(), json.size()) ? trf("sessione esportata: {}", {nomeFile(utf8(file))})
                                                                        : trf("impossibile scrivere {}", {utf8(file)});
@@ -512,7 +512,7 @@ std::string ProcessoreRisintesi::esportaSessione(const juce::File& file) {
     return m;
 }
 
-void ProcessoreRisintesi::impostaCartellaProgetto(const juce::File& cartella, bool ricorda) {
+void ProcessoreSpectrolith::impostaCartellaProgetto(const juce::File& cartella, bool ricorda) {
     {
         const juce::ScopedLock g(blocco_);
         cartellaProgetto_ = cartella;
@@ -526,12 +526,12 @@ void ProcessoreRisintesi::impostaCartellaProgetto(const juce::File& cartella, bo
     imposta(trf("cartella progetto: {}", {utf8(cartella)}));
 }
 
-bool ProcessoreRisintesi::tutorialVisto() const {
+bool ProcessoreSpectrolith::tutorialVisto() const {
     if (senzaImpostazioni()) return tutorialVistoInMemoria.load();
     return impostazioni()->getBoolValue("tutorial_visto", false);
 }
 
-void ProcessoreRisintesi::segnaTutorialVisto(bool visto) {
+void ProcessoreSpectrolith::segnaTutorialVisto(bool visto) {
     if (senzaImpostazioni()) {
         tutorialVistoInMemoria.store(visto);
         return;
@@ -541,20 +541,20 @@ void ProcessoreRisintesi::segnaTutorialVisto(bool visto) {
     p->saveIfNeeded();
 }
 
-juce::File ProcessoreRisintesi::cartellaProgetto() const {
+juce::File ProcessoreSpectrolith::cartellaProgetto() const {
     const juce::ScopedLock g(blocco_);
     return cartellaProgetto_;
 }
 
 // --- Analisi dal plugin ---
 
-std::vector<std::string> ProcessoreRisintesi::radiciConSessione() const {
+std::vector<std::string> ProcessoreSpectrolith::radiciConSessione() const {
     std::vector<std::string> rad = radici();
     if (!sessione_.cartellaProgetto.empty()) rad.push_back(sessione_.cartellaProgetto);
     return rad;
 }
 
-std::string ProcessoreRisintesi::analizza(const juce::File& wav) {
+std::string ProcessoreSpectrolith::analizza(const juce::File& wav) {
     annullaAnalisi();
     if (!wav.existsAsFile()) {
         const std::string m = trf("file non trovato: {}", {utf8(wav)});
@@ -572,7 +572,7 @@ std::string ProcessoreRisintesi::analizza(const juce::File& wav) {
     return m;
 }
 
-std::string ProcessoreRisintesi::rianalizza() {
+std::string ProcessoreSpectrolith::rianalizza() {
     juce::File wav;
     {
         const juce::ScopedLock g(blocco_);
@@ -591,13 +591,13 @@ std::string ProcessoreRisintesi::rianalizza() {
 
 // Un'analisi in corso non deve sostituire quello che si è appena caricato:
 // il lavoro vede la generazione cambiata e si ferma da solo.
-void ProcessoreRisintesi::superaAnalisi() {
+void ProcessoreSpectrolith::superaAnalisi() {
     if (avanzamento_.load() < 0.0) return;
     ++generazione_;
     avanzamento_.store(-1.0);
 }
 
-void ProcessoreRisintesi::annullaAnalisi() {
+void ProcessoreSpectrolith::annullaAnalisi() {
     if (!lavoro_) return;
     lavoro_->signalThreadShouldExit();
     lavoro_->stopThread(10000);
@@ -605,7 +605,7 @@ void ProcessoreRisintesi::annullaAnalisi() {
     avanzamento_.store(-1.0);
 }
 
-bool ProcessoreRisintesi::attendiAnalisi(int millisecondi) {
+bool ProcessoreSpectrolith::attendiAnalisi(int millisecondi) {
     const auto limite = juce::Time::getMillisecondCounter() + juce::uint32(millisecondi);
     while (analisiInCorso()) {
         if (juce::Time::getMillisecondCounter() > limite) return false;
@@ -615,12 +615,12 @@ bool ProcessoreRisintesi::attendiAnalisi(int millisecondi) {
     return true;
 }
 
-OpzioniAnalisi ProcessoreRisintesi::opzioniAnalisi() const {
+OpzioniAnalisi ProcessoreSpectrolith::opzioniAnalisi() const {
     const juce::ScopedLock g(blocco_);
     return opzioniDaMappa(sessione_.opzioniAnalisi);
 }
 
-std::string ProcessoreRisintesi::impostaOpzioneAnalisi(const std::string& nome, const std::string& valore) {
+std::string ProcessoreSpectrolith::impostaOpzioneAnalisi(const std::string& nome, const std::string& valore) {
     OpzioniAnalisi op = opzioniAnalisi();
     try {
         impostaOpzione(op, nome, valore);
@@ -631,7 +631,7 @@ std::string ProcessoreRisintesi::impostaOpzioneAnalisi(const std::string& nome, 
     return {};
 }
 
-void ProcessoreRisintesi::impostaOpzioniAnalisi(const OpzioniAnalisi& op) {
+void ProcessoreSpectrolith::impostaOpzioniAnalisi(const OpzioniAnalisi& op) {
     {
         const juce::ScopedLock g(blocco_);
         sessione_.opzioniAnalisi = opzioniInMappa(op);
@@ -641,7 +641,7 @@ void ProcessoreRisintesi::impostaOpzioniAnalisi(const OpzioniAnalisi& op) {
 
 // Dal thread dell'analisi. Il modello si costruisce fuori dal blocco, così
 // l'interfaccia resta libera; il cambio nel motore è senza scatti.
-void ProcessoreRisintesi::installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const OpzioniAnalisi& op,
+void ProcessoreSpectrolith::installaAnalisi(std::vector<std::uint8_t> dati, const juce::File& wav, const OpzioniAnalisi& op,
                                           int generazione, const std::string& riassunto) {
     Sessione s;
     std::vector<std::string> rad, radiciModello;
@@ -677,7 +677,7 @@ void ProcessoreRisintesi::installaAnalisi(std::vector<std::uint8_t> dati, const 
     imposta(riassunto, TipoMessaggio::Analisi);
 }
 
-std::string ProcessoreRisintesi::salvaAnalisiAccanto() {
+std::string ProcessoreSpectrolith::salvaAnalisiAccanto() {
     std::string m;
     {
         const juce::ScopedLock g(blocco_);
@@ -703,7 +703,7 @@ std::string ProcessoreRisintesi::salvaAnalisiAccanto() {
     return m;
 }
 
-void ProcessoreRisintesi::salvaVariante(int indice) {
+void ProcessoreSpectrolith::salvaVariante(int indice) {
     if (indice < 0 || indice >= N_VARIANTI) return;
     {
         const juce::ScopedLock g(blocco_);
@@ -713,7 +713,7 @@ void ProcessoreRisintesi::salvaVariante(int indice) {
     imposta(trf("variante {} salvata", {std::string(1, char('A' + indice))}));
 }
 
-bool ProcessoreRisintesi::richiamaVariante(int indice) {
+bool ProcessoreSpectrolith::richiamaVariante(int indice) {
     if (indice < 0 || indice >= N_VARIANTI) return false;
     ValoriParametri v{};
     {
@@ -728,7 +728,7 @@ bool ProcessoreRisintesi::richiamaVariante(int indice) {
     return true;
 }
 
-bool ProcessoreRisintesi::haVariante(int indice) const {
+bool ProcessoreSpectrolith::haVariante(int indice) const {
     if (indice < 0 || indice >= N_VARIANTI) return false;
     const juce::ScopedLock g(blocco_);
     return sessione_.varianti[static_cast<std::size_t>(indice)].has_value();
@@ -737,4 +737,4 @@ bool ProcessoreRisintesi::haVariante(int indice) const {
 #ifndef JucePlugin_Name // fuori dal plugin (host di prova) nessuno la dichiara
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 #endif
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ProcessoreRisintesi(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ProcessoreSpectrolith(); }

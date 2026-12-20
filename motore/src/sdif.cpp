@@ -1,6 +1,6 @@
-#include "risintesi/analisi.h"
-#include "risintesi/lingua.h"
-#include "risintesi/percorsi.h"
+#include "spectrolith/analisi.h"
+#include "spectrolith/lingua.h"
+#include "spectrolith/percorsi.h"
 
 #include <algorithm>
 #include <cmath>
@@ -219,7 +219,7 @@ Analisi leggiSdif(const std::vector<std::uint8_t>& dati) {
         }
     }
 
-    // Griglia dei frame: dai metadati di Risintesi o dai tempi dei frame 1TRC.
+    // Griglia dei frame: dai metadati di Spectrolith o dai tempi dei frame 1TRC.
     std::vector<double> tempi;
     for (const auto& t : trc) tempi.push_back(t.first);
     std::sort(tempi.begin(), tempi.end());

@@ -1,6 +1,6 @@
 # Parametri
 
-Tabella generata con `risintesi-render parametri` da `motore/src/parametri.cpp`, l'unica fonte per plugin, sessioni e CLI. Gli `id` sono stabili: si salvano nei Set di Live e nelle sessioni. L'ordine è quello dei parametri nell'host. I valori continui si arrotondano a cinque cifre significative.
+Tabella generata con `spectrolith-render parametri` da `motore/src/parametri.cpp`, l'unica fonte per plugin, sessioni e CLI. Gli `id` sono stabili: si salvano nei Set di Live e nelle sessioni. L'ordine è quello dei parametri nell'host. I valori continui si arrotondano a cinque cifre significative.
 
 | id | nome | intervallo | predefinito | automatizzabile |
 | --- | --- | --- | --- | --- |

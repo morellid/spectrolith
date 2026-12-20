@@ -6,21 +6,21 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include "risintesi/analizzatore.h"
-#include "risintesi/motore.h"
-#include "risintesi/sessione.h"
+#include "spectrolith/analizzatore.h"
+#include "spectrolith/motore.h"
+#include "spectrolith/sessione.h"
 
 #include <atomic>
 #include <string>
 #include <vector>
 
-class ProcessoreRisintesi : public juce::AudioProcessor {
+class ProcessoreSpectrolith : public juce::AudioProcessor {
 public:
     // Ordine dei bus di uscita: 0 principale, poi le uscite separate.
     enum Bus { BUS_PRINCIPALE = 0, BUS_TONALE, BUS_RUMORE, BUS_PEDALE, BUS_ORIGINALE, N_BUS };
 
-    ProcessoreRisintesi();
-    ~ProcessoreRisintesi() override;
+    ProcessoreSpectrolith();
+    ~ProcessoreSpectrolith() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -31,7 +31,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Risintesi"; }
+    const juce::String getName() const override { return "Spectrolith"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -66,7 +66,7 @@ public:
 
     // Guida passo passo dell'editor. «Vista» si ricorda per macchina, come la
     // cartella progetto: la guida si apre da sola solo la prima volta.
-    // Con RISINTESI_SENZA_IMPOSTAZIONI resta in memoria (test, CI).
+    // Con SPECTROLITH_SENZA_IMPOSTAZIONI resta in memoria (test, CI).
     bool tutorialVisto() const;
     void segnaTutorialVisto(bool visto = true);
     // Passo a cui riprendere se la finestra si chiude a guida aperta.
@@ -145,5 +145,5 @@ private:
     std::atomic<double> avanzamento_{-1.0};
     std::atomic<int> generazione_{0};
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProcessoreRisintesi)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProcessoreSpectrolith)
 };

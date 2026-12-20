@@ -1,4 +1,4 @@
-#include "risintesi/motore.h"
+#include "spectrolith/motore.h"
 
 #include <algorithm>
 #include <chrono>

@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from risintesi_analisi import sdif
-from risintesi_analisi.analisi import Opzioni, analizza_file, analizza_segnale
+from spectrolith_analisi import sdif
+from spectrolith_analisi.analisi import Opzioni, analizza_file, analizza_segnale
 
 from .segnali import SR, glissando, impulsi, toni
 

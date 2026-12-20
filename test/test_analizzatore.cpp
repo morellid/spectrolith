@@ -3,7 +3,7 @@
 // andata e ritorno in SDIF e tempi.
 #include <doctest/doctest.h>
 
-#include "risintesi/analizzatore.h"
+#include "spectrolith/analizzatore.h"
 
 #include <chrono>
 #include <cmath>
@@ -75,7 +75,7 @@ TEST_CASE("analizzatore: SDIF scritto e riletto dà la stessa analisi") {
     CHECK(b.t0 == a.t0);
     CHECK(b.passo == a.passo);
     CHECK(b.metaTesto("sorgente_nome") == "città.wav");
-    CHECK(b.metaTesto("formato") == "risintesi-analisi");
+    CHECK(b.metaTesto("formato") == "spectrolith-analisi");
     REQUIRE(b.parziali.size() == a.parziali.size());
     std::map<int, const Parziale*> perIndice;
     for (const auto& p : a.parziali) perIndice[p.indice] = &p;
