@@ -7,6 +7,8 @@
 
 #if defined(JUCE_WINDOWS) && defined(JUCE_ASIO) && defined(JucePlugin_Build_Standalone)
  #if JUCE_WINDOWS && JUCE_ASIO && JucePlugin_Build_Standalone
+ #include <juce_audio_devices/juce_audio_devices.h>
+ #include <juce_audio_utils/juce_audio_utils.h>
  #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
  #define SPECTROLITH_ASIO_PREDEFINITO 1
  #endif
