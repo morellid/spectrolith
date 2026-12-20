@@ -1,0 +1,9 @@
+<svg class="partials" viewBox="0 0 1120 220" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+<g fill="none" stroke="var(--accent)" stroke-linecap="round">
+<path d="M0 200 C180 198 330 186 520 194 S860 202 1120 184" stroke-width="5"/>
+<path d="M0 160 C200 156 360 136 540 150 S880 162 1120 138" stroke-width="3.6" opacity=".78"/>
+<path d="M0 122 C220 118 380 96 560 108 S900 124 1120 94" stroke-width="2.6" opacity=".58"/>
+<path d="M0 86 C160 84 400 60 590 70 S910 90 1120 56" stroke-width="1.9" opacity=".42"/>
+<path d="M0 54 C240 52 420 30 620 38 S930 56 1120 24" stroke-width="1.3" opacity=".3"/>
+<path d="M0 26 C260 24 440 6 650 12 S950 26 1120 2" stroke-width=".9" opacity=".2"/>
+</g></svg>

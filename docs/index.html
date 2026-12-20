@@ -1,0 +1,105 @@
+---
+layout: default
+lang: en
+ref: home
+description: Spectrolith analyses a recorded sound into partials and noise, then plays it as a polyphonic instrument. VST3, AU and Standalone, free and open source.
+---
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <h1>Break a sound into partials. Play it like an instrument.</h1>
+      <p class="lead">Spectrolith analyses a recording into partials (single frequencies that move over time) plus a noise residual, then resynthesises it under your fingers: speed apart from pitch, microtonal tunings, three partial groups.</p>
+      <div class="actions">
+        <a class="btn primary" href="{{ site.releases }}">Download for macOS, Windows, Linux</a>
+        <a class="btn" href="{{ '/install.html' | relative_url }}">How to install</a>
+      </div>
+      <p class="meta">VST3 · AU · Standalone · free and open source (AGPL v3)</p>
+    </div>
+    <div class="hero-mark">{% include logo.svg %}</div>
+  </div>
+  {% include partials.svg %}
+</section>
+
+<section class="shot">
+  <div class="wrap">
+    <figure>
+      <img class="screen" src="{{ '/assets/img/en-parametri.webp' | relative_url }}" width="1400" height="1044" alt="Spectrolith's window: buttons to analyse and tune at the top, the time-frequency graph of a sound's partials, and the Parameters tab below.">
+      <figcaption>A sound analysed into 647 partials: each line on the graph is one of them.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="wrap">
+    <p class="eyebrow">Features</p>
+    <h2>Time, pitch and timbre, each on its own control</h2>
+    <p class="intro">Once a sound is analysed, Spectrolith no longer plays back samples: it rebuilds the sound from its partials, so you can change one dimension without dragging the others along.</p>
+    <div class="cards">
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 28h32M4 20h20M4 12h10"/><path d="M28 14l6 6-6 6"/></svg>
+        <h3>Speed apart from pitch</h3>
+        <p>Read a sound at half speed, freeze it, or run it backwards, without transposing it. The playhead can be free, set by hand, or follow the host's transport.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 32V8M14 32V14M22 32V6M30 32V18"/><circle cx="30" cy="12" r="3"/></svg>
+        <h3>Every note transposes</h3>
+        <p>Play the material from a keyboard, in 12-TET or any microtonal tuning: Scala <code>.scl</code> + <code>.kbm</code>, Ableton <code>.ascl</code>, or the host's MPE tuning.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 30c8-1 14-3 32-4M4 20c10-1 16-3 32-5M4 10c12-1 18-3 32-6"/></svg>
+        <h3>Three partial groups</h3>
+        <p>Low, mid and high partials each get their own level, speed, delay, offset and transposition. Let the highs drift away while the lows hold still.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 34V20M13 34V12M20 34V16M27 34V8M34 34V24"/></svg>
+        <h3>Shape the spectrum</h3>
+        <p>Density thins out the partials, spectral balance tilts them, even/odd and tones/breath set the mix between harmonics and noise.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h5l3-10 5 20 5-20 5 20 3-10h6"/></svg>
+        <h3>Pulses and modulation</h3>
+        <p>Retrigger the sound from its own attacks or from a clock synced to the host, with two LFOs and a modulation matrix (velocity, pressure, slide, mod wheel).</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="8" width="30" height="24" rx="3"/><path d="M12 14v12M20 14v12M28 14v12"/></svg>
+        <h3>Drone and separate outputs</h3>
+        <p>A pure drone at the material's reference pitch, and separate outputs for the tonal part, noise, drone and original, ready for your mixer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Formats</p>
+    <h2>In your DAW, on its own, or from the command line</h2>
+    <p class="intro">The analysis runs in the background and is saved inside your project. It is written as standard SDIF, so SPEAR, AudioSculpt and libsdif can read it too.</p>
+    <div class="formats">
+      <div class="format"><b>VST3</b><span>macOS, Windows, Linux</span></div>
+      <div class="format"><b>AU</b><span>macOS: Logic, GarageBand, Live</span></div>
+      <div class="format"><b>Standalone</b><span>macOS and Windows app, with MIDI input</span></div>
+      <div class="format"><b>CLI</b><span><code>spectrolith-render</code>: analyse and render to WAV with stems</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Get started</p>
+    <h2>Three steps to the first note</h2>
+    <div class="steps">
+      <div class="step"><h3>Download</h3><p>Get the zip for your system from the <a href="{{ site.releases }}">latest release</a>.</p></div>
+      <div class="step"><h3>Install and unblock</h3><p>Copy the plug-ins to their folders and remove the block that macOS or Windows puts on unsigned files. <a href="{{ '/install.html' | relative_url }}">Step by step</a>.</p></div>
+      <div class="step"><h3>Drop a WAV and play</h3><p>Put Spectrolith on a MIDI track, drop a sound on its window, play. A built-in guide walks you through the rest. <a href="{{ '/guide.html' | relative_url }}">Read the guide</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="callout">
+      <p><strong>Spectrolith is not signed by Apple or Microsoft.</strong> Every package is built by the public CI from the public source code, but the first time your system will block it. One Terminal command on macOS, two clicks on Windows.</p>
+      <a class="btn" href="{{ '/install.html' | relative_url }}#open-it-on-macos">How to open it</a>
+    </div>
+  </div>
+</section>
