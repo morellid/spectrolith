@@ -42,7 +42,7 @@ Prebuilt, **unsigned** packages for Linux, macOS and Windows are attached to eac
     ~/Library/Audio/Plug-Ins/Components/Spectrolith.component /Applications/Spectrolith.app
   ```
 
-- **Windows:** unblock the files (`Get-ChildItem -Recurse .\spectrolith-windows | Unblock-File`), then copy `Spectrolith.vst3` to `C:\Program Files\Common Files\VST3\`. SmartScreen may warn on first launch: *More info → Run anyway*.
+- **Windows:** before extracting, right-click the zip › *Properties* › tick *Unblock* (or `Unblock-File "$env:USERPROFILE\Downloads\spectrolith-windows-v0.1.0.zip"`; never run `Get-ChildItem -Recurse` from your home folder). Extract, then copy the `Spectrolith.vst3` **folder** to `C:\Program Files\Common Files\VST3\` (admin permission). SmartScreen may warn on first launch: *More info → Run anyway*.
 - **Linux:** copy `Spectrolith.vst3` to `~/.vst3/`.
 
 Then rescan plug-ins in your host. Spectrolith appears as an instrument under *Controtempo*.

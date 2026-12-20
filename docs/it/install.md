@@ -61,13 +61,21 @@ Su macOS 14 e precedenti puoi anche fare Ctrl-clic sull'app, scegliere **Apri** 
 
 ## Installare su Windows
 
-1. **Sblocca lo zip prima di estrarlo.** Clic destro sullo zip scaricato › **Proprietà**, spunta **Annulla blocco** in fondo alla scheda *Generale*, premi **OK**. Poi estrailo. Se l'hai già estratto, apri PowerShell nella cartella estratta ed esegui:
+1. **Sblocca lo zip prima di estrarlo.** Clic destro sullo zip scaricato › **Proprietà**, spunta **Annulla blocco** in fondo alla scheda *Generale*, premi **OK**. Poi estrailo: tutto quello che contiene esce già sbloccato. Se preferisci PowerShell, sblocca lo zip indicando il percorso completo:
 
    ```powershell
-   Get-ChildItem -Recurse | Unblock-File
+   Unblock-File "$env:USERPROFILE\Downloads\spectrolith-windows-v0.1.0.zip"
    ```
 
-2. Copia `Spectrolith.vst3` in `C:\Program Files\Common Files\VST3\` (Windows chiede il permesso di amministratore).
+   L'hai già estratto? Punta il comando alla cartella estratta, mai alla tua cartella utente (da `C:\Users\<nome>` entra in cartelle di sistema protette e si ferma con "accesso negato"):
+
+   ```powershell
+   Get-ChildItem -Recurse "$env:USERPROFILE\Downloads\spectrolith-windows-v0.1.0" | Unblock-File
+   ```
+
+   Questo passo toglie solo il segno "scaricato da Internet". Se l'app si apre già, puoi saltarlo.
+
+2. Copia `Spectrolith.vst3` in `C:\Program Files\Common Files\VST3\`. È una **cartella**: copia la cartella intera, non i file che contiene. Per aprire la destinazione incolla il percorso nella barra degli indirizzi di Esplora file; Windows chiede il permesso di amministratore, premi **Continua**. Se la cartella `VST3` non c'è, creala.
 3. Metti `Spectrolith.exe` (l'app autonoma) e, se ti serve, `spectrolith-render.exe` dove preferisci.
 4. Riavvia il DAW e rifai la scansione dei plugin.
 

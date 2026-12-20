@@ -23,8 +23,8 @@
 
 ## Install on Windows
 
-1. Right-click the zip, choose *Properties*, tick **Unblock**, then extract it.
-2. Copy `Spectrolith.vst3` to `C:\Program Files\Common Files\VST3\`. `Spectrolith.exe` is the standalone app and can go anywhere.
+1. **Before extracting**, right-click the zip, choose *Properties*, tick **Unblock**, click OK. Then extract it. (PowerShell alternative: `Unblock-File "$env:USERPROFILE\Downloads\spectrolith-windows-VERSION.zip"`. Don't run `Get-ChildItem -Recurse | Unblock-File` from your home folder: it fails with "access denied" on system folders.)
+2. Copy the `Spectrolith.vst3` **folder** (the whole folder) to `C:\Program Files\Common Files\VST3\`: paste that path in the File Explorer address bar and accept the administrator prompt. `Spectrolith.exe` is the standalone app and can go anywhere.
 3. Restart your DAW and rescan plug-ins. If SmartScreen warns when you start the app, click *More info → Run anyway*.
 
 ## Install on Linux
@@ -33,6 +33,6 @@ Copy `Spectrolith.vst3` to `~/.vst3/`.
 
 ---
 
-**Italiano:** stessi passi. Su Mac copia i file nelle cartelle indicate ed esegui il comando `xattr` nel Terminale. Su Windows sblocca lo zip e copia il `.vst3` in `C:\Program Files\Common Files\VST3\`. Poi riavvia il DAW e rifai la scansione dei plugin. Documentazione completa: [README.it.md](https://github.com/morellid/spectrolith/blob/main/README.it.md).
+**Italiano:** stessi passi. Su Mac copia i file nelle cartelle indicate ed esegui il comando `xattr` nel Terminale. Su Windows sblocca lo zip *prima* di estrarlo (Proprietà › Annulla blocco) e copia la cartella `Spectrolith.vst3` in `C:\Program Files\Common Files\VST3\`. Poi riavvia il DAW e rifai la scansione dei plugin. Documentazione completa: [README.it.md](https://github.com/morellid/spectrolith/blob/main/README.it.md).
 
 License: AGPL-3.0. Source and build instructions: [README](https://github.com/morellid/spectrolith#readme).

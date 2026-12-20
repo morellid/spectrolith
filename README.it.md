@@ -89,13 +89,13 @@ Fallo solo per file che vengono da questo repository.
 4. Prepara l'analizzatore: `cd analisi; uv sync`.
 5. In Live 12 apri *Settings → Plug-Ins*, attiva *Use VST3 Plug-In System Folder* e fai *Rescan*.
 
-Su Windows ci sono il VST3 e l'app Standalone: AU è un formato Apple. Il plugin non è firmato. Se scarichi il pacchetto `spectrolith-windows` da una release o dalla CI, sblocca i file prima di copiarli:
+Su Windows ci sono il VST3 e l'app Standalone: AU è un formato Apple. Il plugin non è firmato. Se scarichi il pacchetto `spectrolith-windows` da una release o dalla CI, sblocca lo zip **prima di estrarlo**: *Proprietà* del file zip › spunta *Annulla blocco*. Oppure in PowerShell, con il percorso completo:
 
 ```powershell
-Get-ChildItem -Recurse .\spectrolith-windows | Unblock-File
+Unblock-File "$env:USERPROFILE\Downloads\spectrolith-windows-v0.1.0.zip"
 ```
 
-In alternativa apri *Proprietà* del file zip e spunta *Annulla blocco*. SmartScreen può avvisare al primo avvio dell'app o della CLI: *Ulteriori informazioni → Esegui comunque*.
+Non lanciare `Get-ChildItem -Recurse | Unblock-File` dalla cartella utente: entra in cartelle di sistema protette e dà "accesso negato". `Spectrolith.vst3` è una cartella: copiala intera in `C:\Program Files\Common Files\VST3\`. SmartScreen può avvisare al primo avvio dell'app o della CLI: *Ulteriori informazioni → Esegui comunque*.
 
 ## Analizzare una sorgente
 
