@@ -1,0 +1,28 @@
+Spectrolith for Windows 10 and 11 (64-bit)
+==========================================
+
+These files are NOT signed. Windows may block them: unblock them first.
+
+1. Right-click the downloaded zip > Properties > tick "Unblock" > OK,
+   then extract it. (Or in PowerShell, inside the extracted folder:
+   Get-ChildItem -Recurse | Unblock-File)
+
+2. Copy the files:
+   - Spectrolith.vst3        -> C:\Program Files\Common Files\VST3\
+   - Spectrolith.exe         -> anywhere (standalone app)
+   - spectrolith-render.exe  -> anywhere (optional command-line renderer)
+
+3. Restart your DAW and rescan plug-ins. Spectrolith is an instrument
+   from the maker "Controtempo".
+
+When you start Spectrolith.exe, SmartScreen may say "Windows protected
+your PC": click "More info" > "Run anyway".
+
+The app opens a short guide on first launch; the "?" button reopens it.
+More: https://github.com/morellid/spectrolith
+
+---------------------------------------------------------------------
+Italiano: sblocca lo zip (Proprieta > Annulla blocco), copia
+Spectrolith.vst3 in C:\Program Files\Common Files\VST3\, riavvia il DAW
+e rifai la scansione. Se SmartScreen avvisa: "Ulteriori informazioni" >
+"Esegui comunque".

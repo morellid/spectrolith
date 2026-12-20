@@ -1,0 +1,30 @@
+Spectrolith for macOS (Apple Silicon and Intel, macOS 11 or later)
+=================================================================
+
+These files are NOT signed by Apple. macOS blocks them until you remove
+the quarantine flag (step 3). Without that step your DAW may silently
+skip the plug-in.
+
+1. Copy the files:
+   - Spectrolith.app        -> /Applications
+   - Spectrolith.vst3       -> ~/Library/Audio/Plug-Ins/VST3/
+   - Spectrolith.component  -> ~/Library/Audio/Plug-Ins/Components/   (AU: Logic, GarageBand, Live)
+   - spectrolith-render     -> anywhere (optional command-line renderer)
+   In Finder use Go > Go to Folder... and paste the path. Create the folder if it is missing.
+
+2. Open Terminal and run:
+
+   xattr -dr com.apple.quarantine /Applications/Spectrolith.app \
+     ~/Library/Audio/Plug-Ins/VST3/Spectrolith.vst3 \
+     ~/Library/Audio/Plug-Ins/Components/Spectrolith.component
+
+3. Restart your DAW and rescan plug-ins. Spectrolith is an instrument
+   from the maker "Controtempo".
+
+The app opens a short guide on first launch; the "?" button reopens it.
+More: https://github.com/morellid/spectrolith
+
+---------------------------------------------------------------------
+Italiano: copia i file nelle cartelle indicate al punto 1, esegui il
+comando del punto 2 nel Terminale (toglie il blocco di macOS sui file
+non firmati), poi riavvia il DAW e rifai la scansione dei plugin.

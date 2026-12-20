@@ -63,6 +63,7 @@ jobs:
           cp -R build/plugin/Spectrolith_artefacts/Release/VST3/Spectrolith.vst3 pacchetto/
           cp build/plugin/Spectrolith_artefacts/Release/Standalone/Spectrolith pacchetto/
           cp build/render/spectrolith-render pacchetto/
+          cp packaging/INSTALL-macos.txt pacchetto/INSTALL.txt
       - uses: actions/upload-artifact@v4
         with:
           name: spectrolith-linux
@@ -165,6 +166,7 @@ jobs:
           Copy-Item -Recurse build\plugin\Spectrolith_artefacts\Release\VST3\Spectrolith.vst3 pacchetto\
           Copy-Item build\plugin\Spectrolith_artefacts\Release\Standalone\Spectrolith.exe pacchetto\
           Copy-Item build\render\Release\spectrolith-render.exe pacchetto\
+          Copy-Item packaging\INSTALL-windows.txt pacchetto\INSTALL.txt
       - uses: actions/upload-artifact@v4
         with:
           name: spectrolith-windows
