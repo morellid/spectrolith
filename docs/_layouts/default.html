@@ -50,6 +50,19 @@
 <main id="main">
 {{ content }}
 </main>
+<section class="author" id="author">
+  <div class="wrap author-row">
+    <div>
+      <p class="eyebrow">{{ t.author }}</p>
+      <h2>Davide Morelli</h2>
+      <p>{{ t.author_text }}</p>
+    </div>
+    <div class="actions">
+      <a class="btn" href="{{ site.author_url }}" rel="author">{{ t.author_home }}</a>
+      <a class="btn" href="{{ site.author_url }}music">{{ t.author_music }}</a>
+    </div>
+  </div>
+</section>
 <footer class="bottom">
   <div class="wrap bottom-row">
     <p>{{ t.footer }}</p>

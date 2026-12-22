@@ -9,6 +9,10 @@ en:
   skip: Skip to content
   other: Italiano
   other_short: IT
+  author: Author
+  author_text: AI systems, academic research and music.
+  author_home: Go to davidemorelli.it
+  author_music: Music and other software
 it:
   features: Funzioni
   install: Installa
@@ -20,3 +24,7 @@ it:
   skip: Vai al contenuto
   other: English
   other_short: EN
+  author: Autore
+  author_text: Sistemi di IA, ricerca accademica e musica.
+  author_home: Vai a davidemorelli.it
+  author_music: Musica e altri software
