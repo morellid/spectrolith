@@ -118,6 +118,12 @@ nav .lang { font-family: var(--mono); font-size: 13px; border: 1px solid var(--l
 
 .screen { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 
+/* Autore */
+.author { border-top: 1px solid var(--line); padding: 48px 0; }
+.author-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 32px; }
+.author h2 { font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; color: var(--head); margin: 0 0 6px; }
+.author p:last-child { margin: 0; color: var(--text-dim); }
+
 /* Piè di pagina */
 .bottom { border-top: 1px solid var(--line); padding: 32px 0 48px; font-size: 15px; color: var(--text-dim); }
 .bottom-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
